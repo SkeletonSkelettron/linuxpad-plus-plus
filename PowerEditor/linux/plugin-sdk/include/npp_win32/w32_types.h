@@ -65,7 +65,22 @@
 #define STDMETHODCALLTYPE
 #endif
 #ifndef __declspec
-#define __declspec(x) __attribute__((visibility("default")))
+// __declspec(x) of MSVC: NPP_DECLSPEC_x. selectany: one definition kept among those of the files (a weak symbol)
+#define __declspec(x) NPP_DECLSPEC_##x
+#define NPP_DECLSPEC_dllexport __attribute__((visibility("default")))
+#define NPP_DECLSPEC_dllimport
+#define NPP_DECLSPEC_selectany __attribute__((weak))
+#define NPP_DECLSPEC_deprecated __attribute__((deprecated))
+#define NPP_DECLSPEC_noreturn __attribute__((noreturn))
+#define NPP_DECLSPEC_noinline __attribute__((noinline))
+#define NPP_DECLSPEC_nothrow __attribute__((nothrow))
+#define NPP_DECLSPEC_thread __thread
+#define NPP_DECLSPEC_restrict
+#define NPP_DECLSPEC_novtable
+#define NPP_DECLSPEC_empty_bases
+#define NPP_DECLSPEC_vaformat(...)
+#define NPP_DECLSPEC_uuid(...)
+#define NPP_DECLSPEC_align(n) __attribute__((aligned(n)))
 #endif
 #ifndef __forceinline
 #define __forceinline inline __attribute__((always_inline))
@@ -593,6 +608,13 @@ struct MONITORINFO
 	DWORD dwFlags;
 };
 typedef MONITORINFO* LPMONITORINFO;
+struct MONITORINFOEXW : MONITORINFO
+{
+	WCHAR szDevice[32]; // CCHDEVICENAME
+};
+typedef MONITORINFOEXW MONITORINFOEX;
+typedef MONITORINFOEXW* LPMONITORINFOEXW;
+typedef MONITORINFOEXW* LPMONITORINFOEX;
 
 struct SCROLLINFO
 {
@@ -717,7 +739,20 @@ struct DLGTEMPLATE
 	short cx;
 	short cy;
 };
+// the items that follow a DLGTEMPLATE written in memory (the SDK reads the layout of Windows, Resources.cpp)
+struct DLGITEMTEMPLATE
+{
+	DWORD style;
+	DWORD dwExtendedStyle;
+	short x;
+	short y;
+	short cx;
+	short cy;
+	WORD id;
+};
 #pragma pack(pop)
+typedef DLGITEMTEMPLATE* LPDLGITEMTEMPLATE;
+typedef DLGITEMTEMPLATE* LPDLGITEMTEMPLATEW;
 typedef DLGTEMPLATE* LPDLGTEMPLATE;
 typedef DLGTEMPLATE* LPDLGTEMPLATEW;
 typedef const DLGTEMPLATE* LPCDLGTEMPLATE;

@@ -19,6 +19,7 @@
 
 #include <windows.h>
 #include <cstring>
+#include <type_traits>
 
 #ifndef STDMETHOD
 #define STDMETHOD(method) virtual HRESULT STDMETHODCALLTYPE method
@@ -55,4 +56,8 @@ typedef IUnknown* LPUNKNOWN;
 
 // IID_PPV_ARGS(&p): the IID of the interface of p, and p
 template <typename T> inline REFIID npp_iid_of(T**) { return T::iid(); }
+// __uuidof(Interface) of MSVC: the static iid() of the interfaces of the SDK (types only, not expressions)
+#ifndef __uuidof
+#define __uuidof(T) (std::remove_cv_t<std::remove_reference_t<T>>::iid())
+#endif
 #define IID_PPV_ARGS(pp) npp_iid_of(pp), reinterpret_cast<void**>(pp)

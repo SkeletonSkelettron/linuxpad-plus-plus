@@ -23,7 +23,9 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
@@ -209,7 +211,8 @@ namespace
 		return texts.join(QLatin1Char('\n'));
 	}
 
-	bool modalShown(const QString& shotName, const std::function<void()>& fn, QString* title = nullptr, QString* text = nullptr)
+	bool modalShown(const QString& shotName, const std::function<void()>& fn, QString* title = nullptr, QString* text = nullptr,
+		const QString& buttonText = QString())
 	{
 		bool shown = false;
 		bool fired = false;
@@ -251,6 +254,11 @@ namespace
 				{
 					if (b->isEnabled() && (b->isDefault() || !button))
 						button = b;
+				}
+				for (QPushButton* b : buttons)
+				{
+					if (!buttonText.isEmpty() && b->isEnabled() && b->text() == buttonText)
+						button = b; // the button the caller wants (a dialog whose default button acts, like Load)
 				}
 				std::printf("  (button: %s, enabled %d)\n", button ? qPrintable(button->text()) : "none", button ? button->isEnabled() : 0);
 				if (button)
@@ -390,6 +398,13 @@ int main(int argc, char** argv)
 			QStringLiteral("Find Unique Lines"), QStringLiteral("Find Unique Lines in Selections"), QStringLiteral("|"),
 			QStringLiteral("Diff since last Save"), QStringLiteral("Compare file/selection to Clipboard"), QStringLiteral("SVN Diff"),
 			QStringLiteral("Git Diff"), QStringLiteral("Git Diff since Commit")}},
+		{"MultiReplace", "MultiReplace", {QStringLiteral("MultiReplace..."), QStringLiteral("|"), QStringLiteral("Settings..."),
+			QStringLiteral("Documentation")}},
+		{"DoxyIt", "DoxyIt", {QStringLiteral("Comment Function"), QStringLiteral("Comment File")}},
+		{"ElasticTabstops", "Elastic Tabstops", {QStringLiteral("Enable"), QStringLiteral("Selection only"), QStringLiteral("Global tabs")}},
+		{"GotoLineCol", "Goto Line, Column", {QStringLiteral("Show GotoLineCol Panel"), QStringLiteral("Preferences")}},
+		{"SessionMgr", "Session Manager", {QStringLiteral("Sessions..."), QStringLiteral("Settings..."), QStringLiteral("Save current"),
+			QStringLiteral("Load previous")}},
 		{"NppEditorConfig", "EditorConfig", {QStringLiteral("Reload EditorConfig for this file"),
 			QStringLiteral("Show EditorConfig settings for this file"), QStringLiteral("|"), QStringLiteral("Fix indentation")}},
 	};
@@ -413,6 +428,13 @@ int main(int argc, char** argv)
 		QFile ini(pluginsConfig + QStringLiteral("/LanguageSelector.ini"));
 		if (ini.open(QIODevice::WriteOnly))
 			ini.write("AutoShowOnNewTab=0\n");
+		// Session Manager's global properties move the caret of every opened file to its own last line, over the
+		// positions NppRestoreCursorPosition restores (both plugins do that job): off in this test
+		QDir().mkpath(pluginsConfig + QStringLiteral("/SessionMgr"));
+		QFile sessionMgr(pluginsConfig + QStringLiteral("/SessionMgr/settings.xml"));
+		if (sessionMgr.open(QIODevice::WriteOnly))
+			sessionMgr.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				"<SessionMgr><Settings><useGlobalProperties value=\"0\"/></Settings></SessionMgr>\n");
 	}
 	// Explorer starts in a folder of the test (paths of Windows: "C:" is the root folder)
 	const QString explorerDir = config.path() + QStringLiteral("/explore");
@@ -2243,6 +2265,216 @@ int main(int argc, char** argv)
 				[&] { run(name); }, &title);
 			check(shown, QStringLiteral("ComparePlus: the dialog of ") + name, title);
 		}
+	}
+
+	std::printf("[MultiReplace]\n");
+	{
+		auto run = [w](const QString& item)
+		{
+			QAction* a = pluginAction(w, QStringLiteral("MultiReplace"), item);
+			if (a)
+				a->trigger();
+			settle(10);
+			return a != nullptr;
+		};
+		// message boxes of the plugin: accepted, their texts kept
+		QStringList boxes;
+		QTimer acceptor;
+		acceptor.setInterval(100);
+		QObject::connect(&acceptor, &QTimer::timeout, [&boxes]
+		{
+			if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+			{
+				boxes << box->text().left(120);
+				box->accept();
+			}
+		});
+		acceptor.start();
+		w->newDocument();
+		e = w->editView();
+		setDoc(e, "alpha beta alpha\n");
+		run(QStringLiteral("MultiReplace..."));
+		waitMs(500);
+		// the window of MultiReplace (a dialog of its own): its controls by their ids
+		QWidget* panel = nullptr;
+		for (QWidget* t : QApplication::topLevelWidgets())
+		{
+			if (t->isVisible() && !qobject_cast<MainWindow*>(t) && t->findChild<QWidget*>(QStringLiteral("nppCtl5001")))
+				panel = t;
+		}
+		if (!panel && w->findChild<QWidget*>(QStringLiteral("nppCtl5001")))
+			panel = w;
+		auto* find = panel ? panel->findChild<QComboBox*>(QStringLiteral("nppCtl5001")) : nullptr;
+		auto* replace = panel ? panel->findChild<QComboBox*>(QStringLiteral("nppCtl5002")) : nullptr;
+		auto* addToList = panel ? panel->findChild<QPushButton*>(QStringLiteral("nppCtl5004")) : nullptr;
+		auto* useList = panel ? panel->findChild<QPushButton*>(QStringLiteral("nppCtl5040")) : nullptr; // ˄: the list is used
+		auto listUsed = [&useList] { return useList && useList->text() == QString(QChar(0x02C4)); };
+		auto* replaceAll = panel ? panel->findChild<QPushButton*>(QStringLiteral("nppCtl5006")) : nullptr;
+		shot(panel ? panel : w, QStringLiteral("p-multireplace"));
+		check(find && replace && addToList && useList && replaceAll && find->isVisible(), QStringLiteral("MultiReplace: the panel with its fields and buttons"));
+		auto setText = [](QComboBox* box, const QString& text)
+		{
+			if (box && box->lineEdit())
+			{
+				box->lineEdit()->setText(text);
+				emit box->lineEdit()->textEdited(text);
+			}
+		};
+		if (find && replace && useList && replaceAll)
+		{
+			e->setFocus();
+			if (listUsed())
+				useList->click();
+			setText(find, QStringLiteral("alpha"));
+			setText(replace, QStringLiteral("gamma"));
+			replaceAll->click();
+			waitMs(300);
+		}
+		check(docText(w->editView()) == QStringLiteral("gamma beta gamma\n"), QStringLiteral("MultiReplace: Replace All of one pair"),
+			docText(w->editView()) + QStringLiteral(" | boxes: ") + boxes.join(QStringLiteral(" / ")));
+		if (find && replace && useList && replaceAll && addToList)
+		{
+			if (!listUsed())
+				useList->click();
+			setText(find, QStringLiteral("beta"));
+			setText(replace, QStringLiteral("delta"));
+			addToList->click();
+			setText(find, QStringLiteral("gamma"));
+			setText(replace, QStringLiteral("omega"));
+			addToList->click();
+			replaceAll->click();
+			waitMs(300);
+		}
+		auto* list = panel ? panel->findChild<QTreeWidget*>(QStringLiteral("nppCtl5502")) : nullptr;
+		check(docText(w->editView()) == QStringLiteral("omega delta omega\n") && list && list->topLevelItemCount() >= 2,
+			QStringLiteral("MultiReplace: Replace All with the pairs of the list"),
+			docText(w->editView()) + QStringLiteral(" | list rows: ") + QString::number(list ? list->topLevelItemCount() : -1)
+				+ QStringLiteral(" | boxes: ") + boxes.join(QStringLiteral(" / ")));
+		shot(panel ? panel : w, QStringLiteral("p-multireplace-list"));
+		// the window of MultiReplace closed (WM_CLOSE): the dialogs of the next checks are the only ones shown
+		if (panel && panel != w)
+		{
+			panel->close();
+			settle();
+			if (panel->isVisible())
+				panel->hide();
+		}
+		acceptor.stop();
+	}
+
+	std::printf("[DoxyIt]\n");
+	{
+		// a C file: the comment of the function under the caret, with its parameters
+		const QString cPath = work.path() + QStringLiteral("/doxyit.c");
+		{
+			QFile f(cPath);
+			if (f.open(QIODevice::WriteOnly))
+				f.write("\nint add(int a, int b)\n{\n\treturn a + b;\n}\n");
+		}
+		Buffer* cFile = w->openFile(cPath);
+		e = w->editView();
+		e->ex(SCI_GOTOPOS, 0); // the empty line above the function
+		if (QAction* a = pluginAction(w, QStringLiteral("DoxyIt"), QStringLiteral("Comment Function")))
+			a->trigger();
+		settle(10);
+		const QString commented = docText(e);
+		// \param [in] a with the default settings, @param a with the JavaDoc ones
+		check(cFile && commented.startsWith(QStringLiteral("/**"))
+			&& commented.contains(QRegularExpression(QStringLiteral(R"([@\\]param (\[in\] )?a\b)")))
+			&& commented.contains(QRegularExpression(QStringLiteral(R"([@\\]param (\[in\] )?b\b)")))
+			&& commented.contains(QRegularExpression(QStringLiteral(R"([@\\]return\b)")))
+			&& commented.contains(QStringLiteral("*/\nint add(int a, int b)")),
+			QStringLiteral("DoxyIt: Comment Function writes the comment of the function with its parameters"), commented.left(200));
+	}
+
+	std::printf("[Elastic Tabstops]\n");
+	{
+		// the columns between tabs line up: the first tab stop of both lines after the longest first cell
+		w->newDocument();
+		e = w->editView();
+		e->ex(SCI_SETUSETABS, 1);
+		setDoc(e, "a\tb\nlonger text\tc\n");
+		e->ex(SCI_SELECTALL); // it works on the selected lines by default
+		QAction* enable = pluginAction(w, QStringLiteral("Elastic Tabstops"), QStringLiteral("Enable"));
+		if (enable && !enable->isChecked())
+			enable->trigger();
+		settle(10);
+		const sptr_t stop0 = e->ex(SCI_GETNEXTTABSTOP, 0, 0);
+		const sptr_t stop1 = e->ex(SCI_GETNEXTTABSTOP, 1, 0);
+		const sptr_t longCell = e->ex(SCI_TEXTWIDTH, STYLE_DEFAULT, reinterpret_cast<sptr_t>("longer text"));
+		check(enable && enable->isChecked() && stop0 > 0 && stop0 == stop1 && stop0 >= longCell,
+			QStringLiteral("Elastic Tabstops: the cells of a column line up"),
+			QStringLiteral("stops %1 %2, long cell %3").arg(stop0).arg(stop1).arg(longCell));
+		if (enable && enable->isChecked())
+			enable->trigger();
+		settle();
+	}
+
+	std::printf("[GotoLineCol]\n");
+	{
+		w->newDocument();
+		e = w->editView();
+		setDoc(e, "first\nsecond\nthird line\n");
+		e->ex(SCI_GOTOPOS, 0);
+		if (QAction* a = pluginAction(w, QStringLiteral("Goto Line, Column"), QStringLiteral("Show GotoLineCol Panel")))
+			a->trigger();
+		settle(10);
+		auto* lineEdit = w->findChild<QLineEdit*>(QStringLiteral("nppCtl9002"));
+		auto* colEdit = w->findChild<QLineEdit*>(QStringLiteral("nppCtl9007"));
+		QPushButton* go = nullptr;
+		if (lineEdit)
+		{
+			for (QWidget* p = lineEdit->parentWidget(); p && !go; p = p->parentWidget())
+				go = p->findChild<QPushButton*>(QStringLiteral("nppCtl1")); // IDOK: Go
+		}
+		if (lineEdit && colEdit && go)
+		{
+			lineEdit->setText(QStringLiteral("3"));
+			colEdit->setText(QStringLiteral("2"));
+			go->click();
+			settle(10);
+		}
+		e = w->editView();
+		const sptr_t pos = e->ex(SCI_GETCURRENTPOS);
+		const sptr_t line = e->ex(SCI_LINEFROMPOSITION, pos);
+		const sptr_t column = e->ex(SCI_GETCOLUMN, pos);
+		shot(w, QStringLiteral("p-gotolinecol"));
+		check(lineEdit && colEdit && go && line == 2 && column == 1, QStringLiteral("GotoLineCol: the panel goes to line 3, column 2"),
+			QStringLiteral("fields %1, line %2 column %3").arg(lineEdit && colEdit && go).arg(line).arg(column));
+	}
+
+	std::printf("[Session Manager]\n");
+	{
+		// its folder of sessions with the default session; Save current writes the open files into it
+		const QString sessions = config.path() + QStringLiteral("/linuxpad++/plugins/config/SessionMgr/sessions");
+		const QString defaultSession = sessions + QStringLiteral("/Default.npp-session");
+		const bool created = QFileInfo::exists(defaultSession);
+		const QString filePath = work.path() + QStringLiteral("/session-file.txt");
+		{
+			QFile f(filePath);
+			if (f.open(QIODevice::WriteOnly))
+				f.write("in the session\n");
+		}
+		w->openFile(filePath);
+		if (QAction* a = pluginAction(w, QStringLiteral("Session Manager"), QStringLiteral("Save current")))
+			a->trigger();
+		settle(10);
+		QByteArray saved;
+		for (const QFileInfo& f : QDir(sessions).entryInfoList({QStringLiteral("*.npp-session")}, QDir::Files))
+		{
+			QFile in(f.absoluteFilePath());
+			if (in.open(QIODevice::ReadOnly))
+				saved += in.readAll();
+		}
+		check(created && saved.contains("session-file.txt"), QStringLiteral("Session Manager: Save current writes the open files in its session"),
+			QStringLiteral("default session %1, %2").arg(created).arg(QString::fromUtf8(saved.left(200))));
+		QString title;
+		const bool shown = modalShown(QStringLiteral("p-sessionmgr"), [w]
+		{
+			if (QAction* a = pluginAction(w, QStringLiteral("Session Manager"), QStringLiteral("Sessions...")))
+				a->trigger();
+		}, &title, nullptr, QStringLiteral("Close"));
+		check(shown, QStringLiteral("Session Manager: the Sessions dialog"), title);
 	}
 
 	std::printf("[about dialogs]\n");

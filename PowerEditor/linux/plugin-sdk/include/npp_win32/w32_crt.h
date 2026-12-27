@@ -44,3 +44,7 @@
 #ifndef _inline
 #define _inline __inline
 #endif
+
+#ifdef __cplusplus
+typedef int errno_t; // the C run time of Microsoft (also in w32_types.h, for sources without windows.h)
+#endif

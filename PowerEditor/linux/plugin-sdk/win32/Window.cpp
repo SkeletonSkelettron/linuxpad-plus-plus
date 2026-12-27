@@ -181,6 +181,13 @@ namespace w32
 		return nullptr;
 	}
 
+	void nameControl(Window* w)
+	{
+		// the id of a child control as the name of its widget ("nppCtl1001"), for the tests and the tools of Qt
+		if (w && w->id != 0 && w->widget && w->widget->objectName().isEmpty())
+			w->widget->setObjectName(QStringLiteral("nppCtl%1").arg(w->id));
+	}
+
 	Window* newWindow(Kind kind, QWidget* widget, HWND parent, int id, DWORD style, DWORD exStyle, const std::wstring& className)
 	{
 		auto* w = new Window; // never freed: plugins may keep their handles after DestroyWindow
@@ -1060,6 +1067,11 @@ namespace w32
 	QWidget* newW32Widget(QWidget* parent, Qt::WindowFlags f);
 }
 
+namespace
+{
+	int ownHeight(HWND hWnd, int height); // below
+}
+
 HWND CreateWindowExW(DWORD exStyle, LPCWSTR className, LPCWSTR windowName, DWORD style, int x, int y, int width, int height,
 	HWND parent, HMENU menu, HINSTANCE, LPVOID param)
 {
@@ -1108,6 +1120,7 @@ HWND CreateWindowExW(DWORD exStyle, LPCWSTR className, LPCWSTR windowName, DWORD
 		w->id = id;
 		w->style = style;
 		w->exStyle = exStyle;
+		nameControl(w);
 	}
 	QWidget* widget = w->widget;
 	if (x == CW_USEDEFAULT)
@@ -1118,7 +1131,7 @@ HWND CreateWindowExW(DWORD exStyle, LPCWSTR className, LPCWSTR windowName, DWORD
 		width = child ? 0 : 400;
 	if (height == CW_USEDEFAULT || height <= 0)
 		height = child ? 0 : 300;
-	widget->setGeometry(x, y, std::max(width, 0), std::max(height, 0));
+	widget->setGeometry(x, y, std::max(width, 0), std::max(child ? ownHeight(hwnd(w), height) : height, 0));
 	if (style & WS_DISABLED)
 		widget->setEnabled(false);
 
@@ -1337,7 +1350,12 @@ namespace
 	int ownHeight(HWND hWnd, int height)
 	{
 		Window* w = win(hWnd);
-		if (!w || !w->widget || (w->kind != Kind::Rebar && w->kind != Kind::Toolbar) || (w->style & CCS_NORESIZE))
+		if (!w || !w->widget)
+			return height;
+		// a drop-down combo box: the height of Windows counts its list, the box keeps the height of its edit
+		if (w->kind == Kind::ComboBox && (w->style & 3) != CBS_SIMPLE)
+			return std::min(height, std::max(w->widget->sizeHint().height(), w->widget->minimumHeight()));
+		if ((w->kind != Kind::Rebar && w->kind != Kind::Toolbar) || (w->style & CCS_NORESIZE))
 			return height;
 		return std::max(w->widget->sizeHint().height(), w->widget->minimumHeight());
 	}

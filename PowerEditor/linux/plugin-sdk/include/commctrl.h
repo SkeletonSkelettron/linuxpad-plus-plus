@@ -53,6 +53,8 @@
 #define WC_HEADER L"SysHeader32"
 #define WC_LINK L"SysLink"
 #define WC_BUTTON L"Button"
+#define WC_BUTTONW L"Button"
+#define WC_STATICW L"Static"
 #define WC_STATIC L"Static"
 #define WC_EDIT L"Edit"
 #define WC_COMBOBOX L"ComboBox"
@@ -2186,5 +2188,88 @@ typedef NMHEADERW NMHEADER;
 typedef NMHEADERW* LPNMHEADERW;
 typedef NMHEADERW* LPNMHEADER;
 typedef NMHEADERW HD_NOTIFY;
+
+// ---- split buttons, tool enumeration, header hit test, column order (MultiReplace) --------------------
+#ifndef TCM_SETMINTABWIDTH
+#define TCM_SETMINTABWIDTH (TCM_FIRST + 49)
+#endif
+#ifndef TabCtrl_SetMinTabWidth
+#define TabCtrl_SetMinTabWidth(h, x) (int)SendMessage((h), TCM_SETMINTABWIDTH, 0, (LPARAM)(x))
+#endif
+#ifndef TabCtrl_SetPadding
+#define TabCtrl_SetPadding(h, cx, cy) (void)SendMessage((h), TCM_SETPADDING, 0, MAKELPARAM(cx, cy))
+#endif
+#ifndef TTM_GETTOOLCOUNT
+#define TTM_GETTOOLCOUNT (WM_USER + 13)
+#endif
+#ifndef TTM_ENUMTOOLSW
+#define TTM_ENUMTOOLSA (WM_USER + 14)
+#define TTM_ENUMTOOLSW (WM_USER + 58)
+#define TTM_ENUMTOOLS TTM_ENUMTOOLSW
+#endif
+#ifndef BCN_FIRST
+#define BCN_FIRST (0U - 1250U)
+#endif
+#define BCN_HOTITEMCHANGE (BCN_FIRST + 0x0001)
+#define BCN_DROPDOWN (BCN_FIRST + 0x0002)
+typedef struct tagNMBCDROPDOWN
+{
+	NMHDR hdr;
+	RECT rcButton;
+} NMBCDROPDOWN, *LPNMBCDROPDOWN;
+#ifndef BCM_FIRST
+#define BCM_FIRST 0x1600
+#endif
+#define BCM_SETDROPDOWNSTATE (BCM_FIRST + 0x0006)
+#define Button_SetDropDownState(h, f) (BOOL)SendMessage((h), BCM_SETDROPDOWNSTATE, (WPARAM)(f), 0)
+#ifndef LVCFMT_FIXED_WIDTH
+#define LVCFMT_FIXED_WIDTH 0x00100
+#define LVCFMT_NO_DPI_SCALE 0x40000
+#define LVCFMT_FIXED_RATIO 0x80000
+#endif
+#ifndef ListView_GetTextColor
+#define ListView_GetTextColor(h) (COLORREF)SendMessage((h), LVM_GETTEXTCOLOR, 0, 0)
+#endif
+#ifndef ListView_GetColumnOrderArray
+#define ListView_GetColumnOrderArray(h, n, a) (BOOL)SendMessage((h), LVM_GETCOLUMNORDERARRAY, (WPARAM)(n), (LPARAM)(LPINT)(a))
+#endif
+#ifndef ListView_SetColumnOrderArray
+#define ListView_SetColumnOrderArray(h, n, a) (BOOL)SendMessage((h), LVM_SETCOLUMNORDERARRAY, (WPARAM)(n), (LPARAM)(LPINT)(a))
+#endif
+#ifndef ListView_GetItemSpacing
+#define ListView_GetItemSpacing(h, small) (DWORD)SendMessage((h), LVM_GETITEMSPACING, (WPARAM)(small), 0)
+#endif
+#ifndef HDN_ENDDRAG
+#define HDN_BEGINDRAG (HDN_FIRST - 10)
+#define HDN_ENDDRAG (HDN_FIRST - 11)
+#endif
+#ifndef HDN_BEGINTRACKA
+#define HDN_BEGINTRACKA (HDN_FIRST - 6)
+#define HDN_ENDTRACKA (HDN_FIRST - 7)
+#define HDN_TRACKA (HDN_FIRST - 8)
+#endif
+#ifndef HDM_HITTEST
+#define HDM_HITTEST (HDM_FIRST + 6)
+#endif
+#define HHT_NOWHERE 0x0001
+#define HHT_ONHEADER 0x0002
+#define HHT_ONDIVIDER 0x0004
+#define HHT_ONDIVOPEN 0x0008
+#define HHT_ABOVE 0x0100
+#define HHT_BELOW 0x0200
+#define HHT_TORIGHT 0x0400
+#define HHT_TOLEFT 0x0800
+typedef struct _HD_HITTESTINFO
+{
+	POINT pt;
+	UINT flags;
+	int iItem;
+} HDHITTESTINFO, *LPHDHITTESTINFO;
+#define Header_HitTest(h, p) (int)SendMessage((h), HDM_HITTEST, 0, (LPARAM)(LPHDHITTESTINFO)(p))
+#ifndef TDM_UPDATE_ICON
+#define TDM_UPDATE_ICON (WM_USER + 116)
+#define TDIE_ICON_MAIN 0
+#define TDIE_ICON_FOOTER 1
+#endif
 
 #endif // RC_INVOKED

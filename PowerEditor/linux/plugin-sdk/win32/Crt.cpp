@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
+#include <vector>
 
 #include <QDir>
 #include <QFile>
@@ -419,4 +420,47 @@ int npp_strncpy_s(char* dst, size_t dstLen, const char* src, size_t count)
 		std::memcpy(dst, src, n);
 	dst[n] = 0;
 	return 0;
+}
+
+int _vscwprintf(const wchar_t* format, va_list args)
+{
+	// npp_vsnwprintf gives -1 when the buffer is too small, like _vsnwprintf
+	for (size_t size = 256; size <= (size_t(1) << 26); size *= 4)
+	{
+		std::vector<wchar_t> buffer(size);
+		va_list copy;
+		va_copy(copy, args);
+		const int n = npp_vsnwprintf(buffer.data(), size, format, copy);
+		va_end(copy);
+		if (n >= 0 && static_cast<size_t>(n) < size)
+			return n;
+	}
+	return -1;
+}
+
+int _scwprintf(const wchar_t* format, ...)
+{
+	va_list args;
+	va_start(args, format);
+	const int n = _vscwprintf(format, args);
+	va_end(args);
+	return n;
+}
+
+int _vscprintf(const char* format, va_list args)
+{
+	va_list copy;
+	va_copy(copy, args);
+	const int n = std::vsnprintf(nullptr, 0, format, copy);
+	va_end(copy);
+	return n;
+}
+
+int _scprintf(const char* format, ...)
+{
+	va_list args;
+	va_start(args, format);
+	const int n = _vscprintf(format, args);
+	va_end(args);
+	return n;
 }

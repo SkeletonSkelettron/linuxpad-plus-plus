@@ -298,6 +298,17 @@
 #define WM_NCLBUTTONDOWN    0x00A1
 #define WM_NCLBUTTONUP      0x00A2
 #define WM_NCLBUTTONDBLCLK  0x00A3
+#ifndef WM_NCRBUTTONDOWN
+#define WM_NCRBUTTONDOWN    0x00A4
+#define WM_NCRBUTTONUP      0x00A5
+#define WM_NCRBUTTONDBLCLK  0x00A6
+#define WM_NCMBUTTONDOWN    0x00A7
+#define WM_NCMBUTTONUP      0x00A8
+#define WM_NCMBUTTONDBLCLK  0x00A9
+#endif
+#ifndef WM_CLIPBOARDUPDATE
+#define WM_CLIPBOARDUPDATE  0x031D
+#endif
 #define WM_KEYFIRST         0x0100
 #define WM_KEYDOWN          0x0100
 #define WM_KEYUP            0x0101
@@ -698,6 +709,12 @@
 #define HTRIGHT             11
 #define HTTOP               12
 #define HTBOTTOM            15
+#ifndef HTTOPLEFT
+#define HTTOPLEFT           13
+#define HTTOPRIGHT          14
+#define HTBOTTOMLEFT        16
+#define HTBOTTOMRIGHT       17
+#endif
 #define HTBORDER            18
 
 #define MA_ACTIVATE         1
@@ -808,6 +825,9 @@
 
 #define SPI_GETNONCLIENTMETRICS 0x0029
 #define SPI_GETWORKAREA         0x0030
+#ifndef SPI_GETCLIENTAREAANIMATION
+#define SPI_GETCLIENTAREAANIMATION 0x1042
+#endif
 #define SPI_GETICONTITLELOGFONT 0x001F
 #define SPI_GETHIGHCONTRAST     0x0042
 #define SPI_GETKEYBOARDCUES     0x100A
@@ -1107,6 +1127,10 @@
 #define FILE_ATTRIBUTE_NORMAL    0x00000080
 #define FILE_ATTRIBUTE_TEMPORARY 0x00000100
 #define FILE_ATTRIBUTE_REPARSE_POINT 0x00000400
+#define FILE_READ_ATTRIBUTES 0x0080
+#define FILE_WRITE_ATTRIBUTES 0x0100
+#define IO_REPARSE_TAG_MOUNT_POINT 0xA0000003L
+#define IO_REPARSE_TAG_SYMLINK 0xA000000CL
 #define FILE_FLAG_WRITE_THROUGH  0x80000000
 #define FILE_FLAG_OVERLAPPED     0x40000000
 #define FILE_FLAG_NO_BUFFERING   0x20000000
@@ -1139,6 +1163,7 @@
 #define ERROR_SHARING_VIOLATION 32L
 #define ERROR_FILE_EXISTS       80L
 #define ERROR_INVALID_PARAMETER 87L
+#define ERROR_INVALID_FLAGS 1004L
 #define ERROR_BROKEN_PIPE       109L
 #define ERROR_INSUFFICIENT_BUFFER 122L
 #define ERROR_ALREADY_EXISTS    183L
@@ -1401,6 +1426,9 @@
 #define ODS_DISABLED        0x0004
 #define ODS_CHECKED         0x0008
 #define ODS_FOCUS           0x0010
+#ifndef ODS_COMBOBOXEDIT
+#define ODS_COMBOBOXEDIT    0x1000
+#endif
 #define ODS_DEFAULT         0x0020
 #define ODS_HOTLIGHT        0x0040
 #define ODS_NOFOCUSRECT     0x0200
@@ -1413,6 +1441,9 @@
 
 // ---- hooks ---------------------------------------------------------------------------
 #define WH_KEYBOARD         2
+#ifndef WH_MSGFILTER
+#define WH_MSGFILTER        (-1) // accepted names; SetWindowsHookEx does not install it (IsDialogMessage keeps no key)
+#endif
 #define WH_GETMESSAGE       3
 #define WH_CALLWNDPROC      4
 #define WH_MOUSE            7
@@ -1421,3 +1452,24 @@
 #define HC_ACTION           0
 #define PM_NOREMOVE         0x0000
 #define PM_REMOVE           0x0001
+
+// ---- regions (GetWindowRgnBox...), limits
+#ifndef NULLREGION
+#define ERROR 0
+#define NULLREGION 1
+#define SIMPLEREGION 2
+#define COMPLEXREGION 3
+#define RGN_ERROR ERROR
+#endif
+#ifndef MAXLONG
+#define MAXLONG 0x7fffffff
+#endif
+#ifndef MAXDWORD
+#define MAXDWORD 0xffffffff
+#endif
+#ifndef CCHDEVICENAME
+#define CCHDEVICENAME 32
+#endif
+#ifndef MONITORINFOF_PRIMARY
+#define MONITORINFOF_PRIMARY 0x00000001
+#endif

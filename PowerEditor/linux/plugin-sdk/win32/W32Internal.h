@@ -141,6 +141,7 @@ namespace w32
 	Window* dialogOf(Window* w); // the dialog a control belongs to
 	void installControlFilter(Window* w, QObject* target = nullptr);
 	QWidget* createControl(Kind kind, const std::wstring& cls, DWORD style, QWidget* parent, const QString& text, int textId, Window** out);
+	void nameControl(Window* w); // the widget of a control is named "nppCtl<id>"
 	Kind kindOfClass(const std::wstring& cls);
 	void setupCommonControl(Window* w);
 

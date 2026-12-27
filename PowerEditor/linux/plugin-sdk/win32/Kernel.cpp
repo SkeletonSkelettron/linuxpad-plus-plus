@@ -18,6 +18,9 @@
 // Qt (memory, strings, files, INI files, time, threads, synchronization, processes,
 // environment, modules, registry in QSettings), the clipboard and system metrics.
 
+#include <algorithm>
+#include <vector>
+#include <pwd.h>
 #include <atomic>
 #include <csignal>
 #include <chrono>
@@ -29,6 +32,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QSysInfo>
 #include <QCollator>
 #include <QDateTime>
 #include <QCoreApplication>
@@ -63,6 +67,7 @@
 #include <unistd.h>
 
 #include "W32Internal.h"
+#include <security.h>
 #include <objidl.h>
 
 namespace w32
@@ -786,6 +791,7 @@ int GetLocaleInfoW(LCID, DWORD type, LPWSTR data, int max)
 		case LOCALE_INEGNUMBER: v = QStringLiteral("1"); break;
 		case LOCALE_SNEGATIVESIGN: v = l.negativeSign(); break;
 		case LOCALE_SDECIMAL: v = l.decimalPoint(); break;
+		case LOCALE_SLIST: v = (l.decimalPoint() == QStringLiteral(",")) ? QStringLiteral(";") : QStringLiteral(","); break;
 		case LOCALE_STHOUSAND: v = l.groupSeparator(); break;
 		case LOCALE_SISO639LANGNAME: v = l.name().section(QLatin1Char('_'), 0, 0); break;
 		case LOCALE_SISO3166CTRYNAME: v = l.name().section(QLatin1Char('_'), 1, 1); break;
@@ -1606,7 +1612,20 @@ namespace
 			if (::lstat(full.c_str(), &st) != 0)
 				continue;
 			*data = WIN32_FIND_DATAW{};
-			data->dwFileAttributes = attributesOf(st, full);
+			if (S_ISLNK(st.st_mode))
+			{
+				// a symbolic link, like on Windows: a reparse point with the attributes of what it points to (a
+				// folder or a file; a broken link is a file), so plugins that walk folders can leave links aside
+				struct stat target{};
+				const bool resolved = ::stat(full.c_str(), &target) == 0;
+				data->dwFileAttributes = (resolved ? attributesOf(target, full) : attributesOf(st, full)) | FILE_ATTRIBUTE_REPARSE_POINT;
+				data->dwFileAttributes &= ~static_cast<DWORD>(FILE_ATTRIBUTE_NORMAL);
+				data->dwReserved0 = static_cast<DWORD>(IO_REPARSE_TAG_SYMLINK);
+				if (resolved)
+					st = target;
+			}
+			else
+				data->dwFileAttributes = attributesOf(st, full);
 			data->ftCreationTime = toFileTime(st.st_ctim.tv_sec, st.st_ctim.tv_nsec);
 			data->ftLastAccessTime = toFileTime(st.st_atim.tv_sec, st.st_atim.tv_nsec);
 			data->ftLastWriteTime = toFileTime(st.st_mtim.tv_sec, st.st_mtim.tv_nsec);
@@ -1617,6 +1636,62 @@ namespace
 		}
 		return false;
 	}
+}
+
+HANDLE FindFirstFileExW(LPCWSTR pattern, FINDEX_INFO_LEVELS, LPVOID data, FINDEX_SEARCH_OPS, LPVOID, DWORD)
+{
+	return FindFirstFileW(pattern, static_cast<LPWIN32_FIND_DATAW>(data));
+}
+
+BOOL GetCPInfo(UINT codePage, LPCPINFO info)
+{
+	if (!info)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	*info = CPINFO{};
+	info->DefaultChar[0] = '?';
+	switch (codePage)
+	{
+		case CP_ACP:
+		case CP_OEMCP:
+		case CP_THREAD_ACP:
+		case CP_UTF8:
+			info->MaxCharSize = 4;
+			break;
+		case CP_UTF7:
+			info->MaxCharSize = 5;
+			break;
+		case 932: case 936: case 949: case 950: case 1361: // Japanese, Chinese and Korean double byte code pages
+			info->MaxCharSize = 2;
+			info->LeadByte[0] = 0x81;
+			info->LeadByte[1] = 0xFE;
+			break;
+		case 1200: case 1201:
+			info->MaxCharSize = 2;
+			break;
+		default:
+			info->MaxCharSize = 1;
+			break;
+	}
+	return TRUE;
+}
+
+BOOL DeviceIoControl(HANDLE, DWORD, LPVOID, DWORD, LPVOID, DWORD, LPDWORD returned, LPVOID)
+{
+	if (returned)
+		*returned = 0;
+	SetLastError(ERROR_NOT_SUPPORTED);
+	return FALSE;
+}
+
+BOOL GetVolumeNameForVolumeMountPointW(LPCWSTR, LPWSTR volumeName, DWORD size)
+{
+	if (volumeName && size)
+		volumeName[0] = 0;
+	SetLastError(ERROR_NOT_SUPPORTED);
+	return FALSE;
 }
 
 HANDLE FindFirstFileW(LPCWSTR pattern, LPWIN32_FIND_DATAW data)
@@ -3499,6 +3574,12 @@ namespace
 		bool emptied = false;
 		QMimeData* pending = nullptr;
 		std::vector<HGLOBAL> owned;
+		HWND openedBy = nullptr;   // OpenClipboard
+		HWND owner = nullptr;      // EmptyClipboard after OpenClipboard (GetClipboardOwner)
+		bool settingOwn = false;   // the change of the clipboard is the one of CloseClipboard
+		DWORD sequence = 1;        // GetClipboardSequenceNumber
+		std::vector<HWND> listeners; // AddClipboardFormatListener
+		bool watching = false;
 	};
 
 	ClipboardState& clip()
@@ -3530,15 +3611,77 @@ namespace
 	}
 }
 
-BOOL OpenClipboard(HWND)
+namespace
+{
+	// QClipboard::dataChanged: a new sequence number, the owner forgotten when another program changed it, and
+	// WM_CLIPBOARDUPDATE to the listeners
+	void watchClipboard()
+	{
+		ClipboardState& c = clip();
+		if (c.watching || !QCoreApplication::instance())
+			return;
+		c.watching = true;
+		QObject::connect(QApplication::clipboard(), &QClipboard::dataChanged, qApp, []
+		{
+			ClipboardState& s = clip();
+			++s.sequence;
+			if (!s.settingOwn)
+				s.owner = nullptr;
+			for (HWND h : std::vector<HWND>(s.listeners))
+			{
+				if (IsWindow(h))
+					PostMessageW(h, WM_CLIPBOARDUPDATE, 0, 0);
+			}
+		});
+	}
+}
+
+BOOL AddClipboardFormatListener(HWND hWnd)
+{
+	if (!hWnd)
+		return FALSE;
+	ClipboardState& c = clip();
+	watchClipboard();
+	if (std::find(c.listeners.begin(), c.listeners.end(), hWnd) == c.listeners.end())
+		c.listeners.push_back(hWnd);
+	return TRUE;
+}
+
+BOOL RemoveClipboardFormatListener(HWND hWnd)
+{
+	ClipboardState& c = clip();
+	auto it = std::find(c.listeners.begin(), c.listeners.end(), hWnd);
+	if (it == c.listeners.end())
+		return FALSE;
+	c.listeners.erase(it);
+	return TRUE;
+}
+
+DWORD GetClipboardSequenceNumber()
+{
+	watchClipboard();
+	return clip().sequence;
+}
+
+HWND GetClipboardOwner()
+{
+	watchClipboard();
+	ClipboardState& c = clip();
+	return (c.owner && IsWindow(c.owner)) ? c.owner : nullptr;
+}
+
+BOOL OpenClipboard(HWND hWnd)
 {
 	clip().open = true;
+	clip().openedBy = hWnd;
 	return TRUE;
 }
 
 BOOL CloseClipboard()
 {
 	ClipboardState& c = clip();
+	watchClipboard();
+	c.settingOwn = true;
 	if (c.pending)
 	{
 		QApplication::clipboard()->setMimeData(c.pending);
@@ -3548,6 +3691,7 @@ BOOL CloseClipboard()
 	{
 		QApplication::clipboard()->clear();
 	}
+	c.settingOwn = false;
 	c.emptied = false;
 	c.open = false;
 	return TRUE;
@@ -3559,6 +3703,7 @@ BOOL EmptyClipboard()
 	delete c.pending;
 	c.pending = nullptr;
 	c.emptied = true;
+	c.owner = c.openedBy;
 	return TRUE;
 }
 
@@ -3776,6 +3921,10 @@ BOOL SystemParametersInfoW(UINT action, UINT, PVOID pvParam, UINT)
 			return TRUE;
 		case SPI_GETHIGHCONTRAST:
 			return FALSE;
+		case SPI_GETCLIENTAREAANIMATION:
+			if (pvParam)
+				*static_cast<BOOL*>(pvParam) = QApplication::isEffectEnabled(Qt::UI_General) ? TRUE : FALSE;
+			return TRUE;
 		default:
 			return FALSE;
 	}
@@ -3841,7 +3990,9 @@ BOOL GetMonitorInfoW(HMONITOR hMonitor, LPMONITORINFO info)
 	const QRect a = s->availableGeometry();
 	info->rcMonitor = RECT{g.left(), g.top(), g.left() + g.width(), g.top() + g.height()};
 	info->rcWork = RECT{a.left(), a.top(), a.left() + a.width(), a.top() + a.height()};
-	info->dwFlags = (s == QGuiApplication::primaryScreen()) ? 1 : 0;
+	info->dwFlags = (s == QGuiApplication::primaryScreen()) ? MONITORINFOF_PRIMARY : 0;
+	if (info->cbSize >= sizeof(MONITORINFOEXW))
+		copyOut(s->name(), static_cast<MONITORINFOEXW*>(info)->szDevice, CCHDEVICENAME);
 	return TRUE;
 }
 
@@ -4041,3 +4192,133 @@ BOOL IsCharAlphaW(WCHAR c) { return std::iswalpha(c) ? TRUE : FALSE; }
 BOOL IsCharAlphaNumericW(WCHAR c) { return std::iswalnum(c) ? TRUE : FALSE; }
 BOOL IsCharUpperW(WCHAR c) { return std::iswupper(c) ? TRUE : FALSE; }
 BOOL IsCharLowerW(WCHAR c) { return std::iswlower(c) ? TRUE : FALSE; }
+
+BOOL GetVolumePathNameW(LPCWSTR file, LPWSTR volumePath, DWORD size)
+{
+	if (!file || !volumePath || !size)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	// the mount point: the last folder above the file on the same device
+	QString path = QFileInfo(nativePath(file)).absoluteFilePath();
+	struct stat st{};
+	while (!path.isEmpty() && ::stat(QFile::encodeName(path).constData(), &st) != 0)
+		path = QFileInfo(path).path() == path ? QString() : QFileInfo(path).path();
+	if (path.isEmpty())
+		path = QStringLiteral("/");
+	const dev_t device = st.st_dev;
+	while (path != QStringLiteral("/"))
+	{
+		const QString up = QFileInfo(path).path();
+		struct stat upSt{};
+		if (::stat(QFile::encodeName(up).constData(), &upSt) != 0 || upSt.st_dev != device)
+			break;
+		path = up;
+	}
+	if (!path.endsWith(QLatin1Char('/')))
+		path += QLatin1Char('/');
+	if (path.toStdWString().size() + 1 > size)
+	{
+		SetLastError(ERROR_INSUFFICIENT_BUFFER);
+		return FALSE;
+	}
+	copyOut(path, volumePath, static_cast<int>(size));
+	return TRUE;
+}
+
+namespace
+{
+	QString userNameOf(EXTENDED_NAME_FORMAT format)
+	{
+		const struct passwd* pw = ::getpwuid(::getuid());
+		const QString login = pw && pw->pw_name ? QString::fromLocal8Bit(pw->pw_name) : qEnvironmentVariable("USER");
+		const QString full = pw && pw->pw_gecos ? QString::fromLocal8Bit(pw->pw_gecos).section(QLatin1Char(','), 0, 0).trimmed() : QString();
+		switch (format)
+		{
+			case NameDisplay:
+				return full.isEmpty() ? login : full;
+			case NameGivenName:
+				return full.isEmpty() ? login : full.section(QLatin1Char(' '), 0, 0);
+			case NameSurname:
+				return full.contains(QLatin1Char(' ')) ? full.section(QLatin1Char(' '), -1) : QString();
+			case NameSamCompatible:
+				return QSysInfo::machineHostName() + QLatin1Char('\\') + login;
+			default:
+				return login;
+		}
+	}
+}
+
+BOOLEAN GetUserNameExW(EXTENDED_NAME_FORMAT format, LPWSTR name, ULONG* size)
+{
+	if (!size)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	const std::wstring v = userNameOf(format).toStdWString();
+	if (!name || *size < v.size() + 1)
+	{
+		*size = static_cast<ULONG>(v.size() + 1);
+		SetLastError(ERROR_MORE_DATA);
+		return FALSE;
+	}
+	std::wmemcpy(name, v.c_str(), v.size() + 1);
+	*size = static_cast<ULONG>(v.size());
+	return TRUE;
+}
+
+BOOLEAN GetUserNameExA(EXTENDED_NAME_FORMAT format, LPSTR name, ULONG* size)
+{
+	if (!size)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	const QByteArray v = userNameOf(format).toUtf8();
+	if (!name || *size < static_cast<ULONG>(v.size()) + 1)
+	{
+		*size = static_cast<ULONG>(v.size() + 1);
+		SetLastError(ERROR_MORE_DATA);
+		return FALSE;
+	}
+	std::memcpy(name, v.constData(), static_cast<size_t>(v.size()) + 1);
+	*size = static_cast<ULONG>(v.size());
+	return TRUE;
+}
+
+namespace
+{
+	// the A functions of the names: the W one, in UTF-8; size in and out like Windows (with the 0 when too small)
+	BOOL nameA(BOOL (*fn)(LPWSTR, LPDWORD), LPSTR buffer, LPDWORD size)
+	{
+		if (!size)
+			return FALSE;
+		DWORD wsize = 0;
+		fn(nullptr, &wsize);
+		std::vector<wchar_t> w(wsize + 1, 0);
+		if (!fn(w.data(), &wsize))
+			return FALSE;
+		const QByteArray v = QString::fromWCharArray(w.data()).toUtf8();
+		if (!buffer || *size < static_cast<DWORD>(v.size()) + 1)
+		{
+			*size = static_cast<DWORD>(v.size()) + 1;
+			SetLastError(ERROR_INSUFFICIENT_BUFFER);
+			return FALSE;
+		}
+		std::memcpy(buffer, v.constData(), static_cast<size_t>(v.size()) + 1);
+		*size = static_cast<DWORD>(v.size()) + 1;
+		return TRUE;
+	}
+}
+
+BOOL GetUserNameA(LPSTR buffer, LPDWORD size)
+{
+	return nameA(GetUserNameW, buffer, size);
+}
+
+BOOL GetComputerNameA(LPSTR buffer, LPDWORD size)
+{
+	return nameA(GetComputerNameW, buffer, size);
+}

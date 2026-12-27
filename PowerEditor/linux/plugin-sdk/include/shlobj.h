@@ -57,6 +57,9 @@ extern const GUID FOLDERID_Desktop;
 extern const GUID FOLDERID_ProgramFiles;
 extern const GUID FOLDERID_Profile;
 extern const GUID FOLDERID_Downloads;
+#define KF_FLAG_DEFAULT 0x00000000
+#define KF_FLAG_CREATE 0x00008000
+#define KF_FLAG_DONT_VERIFY 0x00004000
 HRESULT SHGetKnownFolderPath(REFKNOWNFOLDERID id, DWORD flags, HANDLE token, PWSTR* path);
 int SHCreateDirectoryExW(HWND hWnd, LPCWSTR path, const SECURITY_ATTRIBUTES* sa);
 #define SHCreateDirectoryEx SHCreateDirectoryExW

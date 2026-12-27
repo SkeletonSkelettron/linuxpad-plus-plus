@@ -469,6 +469,34 @@ namespace w32
 				}
 				case LVM_GETCOLUMNWIDTH:
 					return t->columnWidth(static_cast<int>(wParam));
+				case LVM_GETCOLUMNORDERARRAY:
+				case LVM_SETCOLUMNORDERARRAY:
+				{
+					// the order of the columns on screen: the visual indexes of the header
+					auto* order = reinterpret_cast<int*>(lParam);
+					const int n = std::min(static_cast<int>(wParam), t->columnCount());
+					if (!order || n <= 0)
+						return FALSE;
+					QHeaderView* h = t->header();
+					if (msg == LVM_GETCOLUMNORDERARRAY)
+					{
+						for (int i = 0; i < n; ++i)
+							order[i] = h->logicalIndex(i);
+						return TRUE;
+					}
+					for (int i = 0; i < n; ++i)
+					{
+						if (order[i] >= 0 && order[i] < t->columnCount())
+							h->moveSection(h->visualIndex(order[i]), i);
+					}
+					return TRUE;
+				}
+				case LVM_GETITEMSPACING:
+				{
+					// report view: the height of a row; the width of the icons of the icon views
+					const int row = std::max(t->fontMetrics().height() + 4, t->iconSize().height() + 2);
+					return MAKELONG(wParam ? 64 : 75, row);
+				}
 				case LVM_INSERTITEMW:
 				{
 					const auto* lv = reinterpret_cast<const LVITEMW*>(lParam);
@@ -1757,6 +1785,7 @@ namespace w32
 					return 1;
 				case TCM_SETITEMSIZE:
 				case TCM_SETPADDING:
+				case TCM_SETMINTABWIDTH: // the tabs of Qt size themselves
 					return 0;
 				default:
 					return -0x7FFFFFFF;
@@ -2023,6 +2052,24 @@ namespace w32
 					if (ti)
 						d->tools.erase(std::remove_if(d->tools.begin(), d->tools.end(), [&](const Tool& t) { return t.owner == ti->hwnd && t.id == ti->uId; }), d->tools.end());
 					return 0;
+				}
+				case TTM_GETTOOLCOUNT:
+					return static_cast<LRESULT>(d->tools.size());
+				case TTM_ENUMTOOLSW:
+				{
+					auto* ti = reinterpret_cast<TTTOOLINFOW*>(lParam);
+					const size_t index = static_cast<size_t>(wParam);
+					if (!ti || index >= d->tools.size())
+						return FALSE;
+					const Tool& t = d->tools[index];
+					ti->hwnd = t.owner;
+					ti->uId = t.id;
+					ti->uFlags = t.flags;
+					ti->rect = t.rect;
+					ti->lParam = t.lParam;
+					if (ti->lpszText && !t.callback && ti->lpszText != LPSTR_TEXTCALLBACKW)
+						copyOut(t.text, ti->lpszText, 80);
+					return TRUE;
 				}
 				case TTM_GETTOOLINFOW:
 				{
@@ -2625,6 +2672,38 @@ namespace w32
 					// the header of a list view: the columns inserted
 					Window* list = win(w->parent);
 					return (list && list->kind == Kind::ListView && viewData(list)) ? viewData(list)->columns : t->columnCount();
+				}
+				if (msg == HDM_HITTEST)
+				{
+					auto* ht = reinterpret_cast<HDHITTESTINFO*>(lParam);
+					if (!ht)
+						return -1;
+					QHeaderView* h = t->header();
+					const int x = ht->pt.x, y = ht->pt.y;
+					ht->flags = 0;
+					ht->iItem = -1;
+					if (y < 0)
+						ht->flags |= HHT_ABOVE;
+					else if (y >= h->height())
+						ht->flags |= HHT_BELOW;
+					if (x < 0)
+						ht->flags |= HHT_TOLEFT;
+					const int section = h->logicalIndexAt(x);
+					if (section < 0)
+					{
+						if (x >= 0)
+							ht->flags |= HHT_TORIGHT;
+						if (!ht->flags)
+							ht->flags = HHT_NOWHERE;
+						return -1;
+					}
+					ht->iItem = section;
+					if (!(ht->flags & (HHT_ABOVE | HHT_BELOW)))
+					{
+						const int end = h->sectionViewportPosition(section) + h->sectionSize(section);
+						ht->flags |= (std::abs(x - end) <= 4) ? HHT_ONDIVIDER : HHT_ONHEADER;
+					}
+					return section;
 				}
 				if (msg == HDM_GETITEMRECT)
 				{

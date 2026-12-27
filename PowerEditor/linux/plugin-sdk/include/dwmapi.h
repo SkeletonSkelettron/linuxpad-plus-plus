@@ -18,6 +18,13 @@
 #pragma once
 #include <windows.h>
 #ifndef RC_INVOKED
+#define DWMWA_NCRENDERING_ENABLED 1
+#define DWMWA_EXTENDED_FRAME_BOUNDS 9
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#define DWMWA_WINDOW_CORNER_PREFERENCE 33
+#define DWMWA_BORDER_COLOR 34
+#define DWMWA_CAPTION_COLOR 35
+#define DWMWA_TEXT_COLOR 36
 inline HRESULT DwmSetWindowAttribute(HWND, DWORD, LPCVOID, DWORD) { return S_OK; }
 inline HRESULT DwmGetWindowAttribute(HWND, DWORD, PVOID, DWORD) { return E_NOTIMPL; }
 inline HRESULT DwmIsCompositionEnabled(BOOL* on) { if (on) *on = TRUE; return S_OK; }

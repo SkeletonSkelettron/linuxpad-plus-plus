@@ -62,6 +62,11 @@ Windows modules need a source port to use this interface on Linux.
 | DSpellCheck | Spell checking with Hunspell and the dictionaries of the distribution (`/usr/share/hunspell`, hunspell-* packages): underlines, suggestions in the editor's context menu, next/previous misspelling, languages, settings, dictionary download over HTTPS and FTP; no Windows spell checker or aspell |
 | XML Tools | XML syntax check and XSD/DTD validation with libxml2 (errors as annotations), pretty print, linearize, XPath evaluation, current XML path, XSL transformation with libxslt (loaded at run time when `libxslt.so.1` is installed), escaping, comments, tag auto-close, options; no MSXML-only options |
 | ComparePlus | Compare of two documents side by side (changed, added, removed and moved lines, character diffs, blank lines of alignment, synchronized scrolling), selections, unique lines, last save, clipboard, Git (the libgit2 of the distribution) and SVN (SQLite), navigation, Navigation Bar panel, patches, options, visual filters, settings, translations; the tabs of Notepad++ are not renamed (no "(new)"/"(old)" marks, temporary file names in the tabs) |
+| MultiReplace | Lists of find/replace pairs (Replace All, Find All, Mark, in the document, the open documents or files of a folder), regular and extended expressions, Lua formulas (Lua is built in), CSV import and export, Flow Tabs; Flow Tabs cannot copy the text without its padding (the clipboard owner of the editor's copies is not a window of the SDK) |
+| DoxyIt | Doxygen comments of functions and files, active commenting, settings |
+| Elastic Tabstops | Elastic tab stops of the selected lines or the whole document, local or global columns, conversion to and from spaces, remembered per file in `ElasticTabstops.ini` |
+| GotoLineCol | Panel that goes to a line and column (character or byte column) and shows the Unicode name and block of the character at the caret |
+| Session Manager | Sessions folder in the plugins configuration, Save current, Sessions dialog (load, new, rename, delete, favorites), settings; its global properties (on by default) move the caret of each opened file to its remembered line, like NppRestoreCursorPosition does: load one of the two, or turn the global properties off |
 
 ## How it works
 
@@ -141,14 +146,19 @@ Windows modules need a source port to use this interface on Linux.
   buttons, verification check box, callback), `IFileOpenDialog`/`IFileSaveDialog`/`IShellItem`
   from `CoCreateInstance` (`QFileDialog`), the `msctls_hotkey32` hot key control and named events
   (`CreateEvent` with a name, `OpenEvent`).
+- **More controls and calls**: split buttons (`BS_SPLITBUTTON`, `BCN_DROPDOWN`), dialogs from binary `DLGTEMPLATE`
+  data (`DialogBoxIndirectParam`), symbolic links in `FindFirstFile`/`FindFirstFileEx` (`FILE_ATTRIBUTE_REPARSE_POINT`),
+  clipboard listeners (`AddClipboardFormatListener`, `WM_CLIPBOARDUPDATE`, `GetClipboardSequenceNumber`), monitor
+  information, `__declspec(...)` (`selectany` is a weak symbol) and `__uuidof`. The controls of the plugins are Qt
+  widgets named `nppCtl<id>`, which the plugin test uses to find them.
 
 ## Summary
 
 | | Plugins |
 |---|---:|
-| Ported | 51 |
+| Ported | 56 |
 | Core port with Qt frontend (JSONTools) | 1 |
-| C/C++, to do | 87 |
+| C/C++, to do | 82 |
 | C# / .NET (WinForms): need a Qt frontend | 48 |
 | Delphi / Free Pascal | 8 |
 | Rust, D, Python | 6 |
@@ -204,12 +214,12 @@ Windows modules need a source port to use this interface on Linux.
 | Datamodder SQL Formatter | FormatSQL | [dm-utils/formatsql](https://github.com/dm-utils/formatsql) | C++ | 5156 | To do |
 | DBGp | dbgpPlugin | [rdipardo/dbgpPlugin](https://github.com/rdipardo/dbgpPlugin) | Pascal | 1510 | Delphi / Free Pascal: needs a rewrite |
 | Discord Rich Presence | DiscordRPC | [Zukaritasu/notepadpp_rpc](https://github.com/Zukaritasu/notepadpp_rpc) | C++ | 31119 | To do |
-| DoxyIt | DoxyIt | [dail8859/DoxyIt](https://github.com/dail8859/DoxyIt) | C++ | 7417 | To do |
+| DoxyIt | DoxyIt | [dail8859/DoxyIt](https://github.com/dail8859/DoxyIt) | C++ | 7417 | **Ported** |
 | DraftSync | DraftSync | [belarrem/DraftSync](https://github.com/belarrem/DraftSync) | C# | 17329 | C# / .NET WinForms: needs a C++/Qt rewrite |
 | DSpellCheck | DSpellCheck | [Predelnik/DSpellCheck](https://github.com/Predelnik/DSpellCheck) | C++ | 12798 | **Ported** |
 | Dual Scrollbars | DualScrollbars | [SaiyajinK/Dual-Scrollbars-for-Notepad-Plus-Plus](https://github.com/SaiyajinK/Dual-Scrollbars-for-Notepad-Plus-Plus) | C++ | 2529 | To do |
 | EditorConfig | NppEditorConfig | [editorconfig/editorconfig-notepad-plus-plus](https://github.com/editorconfig/editorconfig-notepad-plus-plus) | C++ | 3844 | **Ported** |
-| ElasticTabstops | ElasticTabstops | [mariusv-github/ElasticTabstops](https://github.com/mariusv-github/ElasticTabstops) | C++ | 10068 | To do |
+| ElasticTabstops | ElasticTabstops | [mariusv-github/ElasticTabstops](https://github.com/mariusv-github/ElasticTabstops) | C++ | 10068 | **Ported** |
 | Emoji Description | EmojiDescription | [Ruberoid/npp_emoji_description](https://github.com/Ruberoid/npp_emoji_description) | C++ | 6200 | **Ported** |
 | EnhanceAnyLexer | EnhanceAnyLexer | [Ekopalypse/EnhanceAnyLexer](https://github.com/Ekopalypse/EnhanceAnyLexer) | C++ | 9 | To do |
 | ERP Helper | ERPHelper | [swhitley/ERPHelper](https://github.com/swhitley/ERPHelper) | C# | 20824 | C# / .NET WinForms: needs a C++/Qt rewrite |
@@ -227,7 +237,7 @@ Windows modules need a source port to use this interface on Linux.
 | GEDCOM Lexer | GedcomLexer | https://sourceforge.net/projects/gedcomlexer/ | - | 0 | No source on GitHub (binary on SourceForge or a web site) |
 | GitHub Repo Viewer | GitHubRepoViewer | [ufoptg/GitHubRepoViewer](https://github.com/ufoptg/GitHubRepoViewer) | C++ | 4568 | To do |
 | GitSCM | GitSCM | [vinsworldcom/nppGitSCM](https://github.com/vinsworldcom/nppGitSCM) | C++ | 6905 | To do |
-| GotoLineCol | GotoLineCol | [shriprem/Goto-Line-Col-NPP-Plugin](https://github.com/shriprem/Goto-Line-Col-NPP-Plugin) | C++ | 7338 | To do |
+| GotoLineCol | GotoLineCol | [shriprem/Goto-Line-Col-NPP-Plugin](https://github.com/shriprem/Goto-Line-Col-NPP-Plugin) | C++ | 7338 | **Ported** |
 | Graph Builder | GraphBuilderLaz | [pisarev/graphbuilder-npp](https://github.com/pisarev/graphbuilder-npp) | Pascal | 10036 | Delphi / Free Pascal: needs a rewrite |
 | HEX-Editor | HexEditor | [chcg/NPP_HexEditor](https://github.com/chcg/NPP_HexEditor) | C++ | 21926 | **Ported** |
 | HiddenLexers | HiddenLexers | [pryrt/NppPlugin-HiddenLexers](https://github.com/pryrt/NppPlugin-HiddenLexers) | C++ | 30713 | **Ported** |
@@ -270,7 +280,7 @@ Windows modules need a source port to use this interface on Linux.
 | MoarFavorites | MoarFavorites | [ERMtn/MoarFavorites](https://github.com/ERMtn/MoarFavorites) | ? | 0 | No source in the repository |
 | Modern Markdown viewer | NMD | [VioletTape/notepad_md_plugin](https://github.com/VioletTape/notepad_md_plugin) | C++ | 878 | To do |
 | Multi-Search | NppMultiSearch | [NachoMarengo/NppMultiSearch](https://github.com/NachoMarengo/NppMultiSearch) | C# | 1495 | C# / .NET WinForms: needs a C++/Qt rewrite |
-| MultiReplace | MultiReplace | [daddel80/notepadpp-multireplace](https://github.com/daddel80/notepadpp-multireplace) | C++ | 85587 | To do |
+| MultiReplace | MultiReplace | [daddel80/notepadpp-multireplace](https://github.com/daddel80/notepadpp-multireplace) | C++ | 85587 | **Ported** |
 | MusicPlayer | MusicPlayer_1.0.11x64 | [gallettube/MusicPlayer](https://github.com/gallettube/MusicPlayer) | C# | 2718 | C# / .NET WinForms: needs a C++/Qt rewrite |
 | MZC8051 | MZC8051 | [Jiangshan00001/npp_MZC8051](https://github.com/Jiangshan00001/npp_MZC8051) | C++ | 5927 | To do |
 | NavigateTo | NavigateTo | [young-developer/nppNavigateTo](https://github.com/young-developer/nppNavigateTo) | C# | 19516 | C# / .NET WinForms: needs a C++/Qt rewrite |
@@ -354,7 +364,7 @@ Windows modules need a source port to use this interface on Linux.
 | Select N' Launch | selectNLaunch | [npp-plugins/selectnlaunch](https://github.com/npp-plugins/selectnlaunch) | C++ | 4157 | **Ported** |
 | Select to Clipboard | SelectToClipboard | [KubaDee/SelectToClipboard](https://github.com/KubaDee/SelectToClipboard) | C++ | 3196 | **Ported** |
 | SelectQuotedText | SelectQuotedText | [ffes/selectquotedtext](https://github.com/ffes/selectquotedtext) | C++ | 1136 | **Ported** |
-| Session Manager | SessionMgr | [chcg/npp-session-manager](https://github.com/chcg/npp-session-manager) | C++ | 10910 | To do |
+| Session Manager | SessionMgr | [chcg/npp-session-manager](https://github.com/chcg/npp-session-manager) | C++ | 10910 | **Ported** |
 | Shtirlitz | ShtirlitzNppPlugin | [shtirlitz-dev/notepadpp-plugin](https://github.com/shtirlitz-dev/notepadpp-plugin) | ? | 0 | No source in the repository |
 | Simplify Json | SimplifyJson | [analystvipul/SimplifyJson](https://github.com/analystvipul/SimplifyJson) | C++ | 3756 | **Ported** |
 | Snippets | NppSnippets | [ffes/nppsnippets](https://github.com/ffes/nppsnippets) | C++ | 253730 | To do |

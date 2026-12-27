@@ -17,6 +17,8 @@
 // Notepad++ Linux plugin SDK, npp_win32 library: dialogs of .rc templates and the
 // standard controls (button, edit, static, combo box, list box, scroll bar).
 
+#include <algorithm>
+
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QButtonGroup>
@@ -33,6 +35,9 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QStyleOptionButton>
+#include <QStylePainter>
+#include <QMouseEvent>
 #include <QRadioButton>
 #include <QScrollBar>
 #include <QSlider>
@@ -126,6 +131,58 @@ namespace w32
 			return stripAmpersandFor(t, false);
 		}
 
+		// BS_SPLITBUTTON: a push button with a drop-down arrow on the right; a click on the arrow sends
+		// WM_NOTIFY BCN_DROPDOWN to the parent (the plugin shows its menu), elsewhere it is a click (BN_CLICKED)
+		class SplitButton : public QPushButton
+		{
+		public:
+			using QPushButton::QPushButton;
+
+			int arrowWidth() const { return std::max(14, fontMetrics().height()); }
+
+		protected:
+			void paintEvent(QPaintEvent*) override
+			{
+				QStylePainter p(this);
+				QStyleOptionButton opt;
+				initStyleOption(&opt);
+				p.drawControl(QStyle::CE_PushButtonBevel, opt);
+				QStyleOptionButton label = opt;
+				label.rect = opt.rect.adjusted(0, 0, -arrowWidth(), 0);
+				p.drawControl(QStyle::CE_PushButtonLabel, label);
+				const int x = width() - arrowWidth();
+				p.setPen(palette().color(QPalette::Mid));
+				p.drawLine(x, 4, x, height() - 5);
+				QStyleOption arrow;
+				arrow.initFrom(this);
+				const int a = std::min(arrowWidth(), height()) / 2;
+				arrow.rect = QRect(x + (arrowWidth() - a) / 2, (height() - a) / 2, a, a);
+				p.drawPrimitive(QStyle::PE_IndicatorArrowDown, arrow);
+			}
+
+			void mousePressEvent(QMouseEvent* e) override
+			{
+				if (e->button() == Qt::LeftButton && e->position().x() >= width() - arrowWidth())
+				{
+					e->accept();
+					if (Window* w = winOf(this))
+					{
+						NMBCDROPDOWN nm{};
+						nm.rcButton = RECT{0, 0, width(), height()};
+						notify(w, &nm.hdr, BCN_DROPDOWN);
+					}
+					return;
+				}
+				QPushButton::mousePressEvent(e);
+			}
+
+			QSize sizeHint() const override
+			{
+				const QSize s = QPushButton::sizeHint();
+				return QSize(s.width() + arrowWidth(), s.height());
+			}
+		};
+
 		class GroupFrame : public QGroupBox
 		{
 		public:
@@ -177,8 +234,11 @@ namespace w32
 					}
 					default:
 					{
-						auto* b = new QPushButton(text, parent);
+						const bool split = buttonType(style) == BS_SPLITBUTTON || buttonType(style) == BS_DEFSPLITBUTTON;
+						auto* b = split ? new SplitButton(text, parent) : new QPushButton(text, parent);
 						b->setAutoDefault(false);
+						if (buttonType(style) == BS_DEFSPLITBUTTON)
+							b->setDefault(true);
 						if (buttonType(style) == BS_DEFPUSHBUTTON)
 							b->setDefault(true);
 						if (style & BS_PUSHLIKE)
@@ -1499,6 +1559,7 @@ namespace w32
 			ctl->id = c.id;
 			ctl->style = style;
 			ctl->exStyle = c.exStyle;
+			nameControl(ctl);
 			QRect r = dluRect(dlg, c.x, c.y, c.cx, c.cy);
 			if (ctl->kind == Kind::ComboBox)
 				r.setHeight(std::max(cw->sizeHint().height(), std::min(r.height(), cw->sizeHint().height())));

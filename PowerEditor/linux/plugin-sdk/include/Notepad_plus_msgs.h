@@ -20,6 +20,11 @@
 
 #include_next <Notepad_plus_msgs.h>
 
+// the name of L_JS_EMBEDDED in older Notepad++ versions
+#ifndef L_JS
+#define L_JS L_JS_EMBEDDED
+#endif
+
 #ifndef NPPM_GETOPENFILENAMES
 #define NPPM_GETOPENFILENAMES NPPM_GETOPENFILENAMES_DEPRECATED
 #endif

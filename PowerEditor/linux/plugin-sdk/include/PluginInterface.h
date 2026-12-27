@@ -21,3 +21,6 @@
 #include <commctrl.h> // the PluginInterface.h of older Notepad++ versions included it
 #include <Notepad_plus_msgs.h>
 #include_next <PluginInterface.h>
+
+// the name of menuItemSize in the PluginInterface.h of older Notepad++ versions
+constexpr int nbChar = menuItemSize;

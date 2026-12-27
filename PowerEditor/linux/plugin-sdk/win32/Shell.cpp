@@ -17,6 +17,8 @@
 // Notepad++ Linux plugin SDK, npp_win32 library: shlwapi paths and strings,
 // ShellExecute, special folders (the XDG folders) and the common dialogs.
 
+#include <algorithm>
+
 #include <QApplication>
 #include <QColorDialog>
 #include <QDesktopServices>
@@ -384,6 +386,18 @@ BOOL PathAppendA(LPSTR path, LPCSTR more)
 		std::strcat(path, "/");
 	std::strcat(path, more);
 	return TRUE;
+}
+
+LPSTR PathCombineA(LPSTR dst, LPCSTR dir, LPCSTR file)
+{
+	if (!dst)
+		return nullptr;
+	const std::wstring wdir = QString::fromUtf8(dir ? dir : "").toStdWString();
+	const std::wstring wfile = QString::fromUtf8(file ? file : "").toStdWString();
+	wchar_t out[MAX_PATH] = {};
+	PathCombineW(out, dir ? wdir.c_str() : nullptr, file ? wfile.c_str() : nullptr);
+	copyOutA(qs(out), dst, MAX_PATH);
+	return dst;
 }
 
 LPWSTR PathCombineW(LPWSTR dst, LPCWSTR dir, LPCWSTR file)
@@ -1460,4 +1474,79 @@ BOOL ChooseFontW(LPCHOOSEFONTW cf)
 	copyOut(f.family(), lf.lfFaceName, LF_FACESIZE);
 	cf->iPointSize = static_cast<INT>(f.pointSizeF() * 10);
 	return TRUE;
+}
+
+// ---- colors of shlwapi: hue, luminance, saturation from 0 to 240 (the algorithm of Windows) --------------------
+namespace
+{
+	constexpr int kHlsMax = 240;
+	constexpr int kRgbMax = 255;
+
+	int hueToRgb(int n1, int n2, int hue)
+	{
+		if (hue < 0)
+			hue += kHlsMax;
+		if (hue > kHlsMax)
+			hue -= kHlsMax;
+		if (hue < kHlsMax / 6)
+			return n1 + (((n2 - n1) * hue + (kHlsMax / 12)) / (kHlsMax / 6));
+		if (hue < kHlsMax / 2)
+			return n2;
+		if (hue < (kHlsMax * 2) / 3)
+			return n1 + (((n2 - n1) * (((kHlsMax * 2) / 3) - hue) + (kHlsMax / 12)) / (kHlsMax / 6));
+		return n1;
+	}
+}
+
+void ColorRGBToHLS(COLORREF rgb, WORD* hue, WORD* luminance, WORD* saturation)
+{
+	const int r = GetRValue(rgb), g = GetGValue(rgb), b = GetBValue(rgb);
+	const int cMax = std::max({r, g, b});
+	const int cMin = std::min({r, g, b});
+	int h = 0, s = 0;
+	const int l = (((cMax + cMin) * kHlsMax) + kRgbMax) / (2 * kRgbMax);
+	if (cMax != cMin)
+	{
+		const int sum = cMax + cMin, diff = cMax - cMin;
+		s = (l <= kHlsMax / 2) ? ((diff * kHlsMax) + (sum / 2)) / sum
+			: ((diff * kHlsMax) + ((2 * kRgbMax - sum) / 2)) / (2 * kRgbMax - sum);
+		const int rDelta = (((cMax - r) * (kHlsMax / 6)) + (diff / 2)) / diff;
+		const int gDelta = (((cMax - g) * (kHlsMax / 6)) + (diff / 2)) / diff;
+		const int bDelta = (((cMax - b) * (kHlsMax / 6)) + (diff / 2)) / diff;
+		if (r == cMax)
+			h = bDelta - gDelta;
+		else if (g == cMax)
+			h = (kHlsMax / 3) + rDelta - bDelta;
+		else
+			h = ((2 * kHlsMax) / 3) + gDelta - rDelta;
+		if (h < 0)
+			h += kHlsMax;
+		if (h > kHlsMax)
+			h -= kHlsMax;
+	}
+	else
+		h = (kHlsMax * 2) / 3; // undefined hue of the greys, as Windows gives it
+	if (hue)
+		*hue = static_cast<WORD>(h);
+	if (luminance)
+		*luminance = static_cast<WORD>(l);
+	if (saturation)
+		*saturation = static_cast<WORD>(s);
+}
+
+COLORREF ColorHLSToRGB(WORD hue, WORD luminance, WORD saturation)
+{
+	int r, g, b;
+	if (saturation == 0)
+		r = g = b = (luminance * kRgbMax) / kHlsMax;
+	else
+	{
+		const int magic2 = (luminance <= kHlsMax / 2) ? (luminance * (kHlsMax + saturation) + (kHlsMax / 2)) / kHlsMax
+			: luminance + saturation - ((luminance * saturation) + (kHlsMax / 2)) / kHlsMax;
+		const int magic1 = 2 * luminance - magic2;
+		r = (hueToRgb(magic1, magic2, hue + (kHlsMax / 3)) * kRgbMax + (kHlsMax / 2)) / kHlsMax;
+		g = (hueToRgb(magic1, magic2, hue) * kRgbMax + (kHlsMax / 2)) / kHlsMax;
+		b = (hueToRgb(magic1, magic2, hue - (kHlsMax / 3)) * kRgbMax + (kHlsMax / 2)) / kHlsMax;
+	}
+	return RGB(std::clamp(r, 0, 255), std::clamp(g, 0, 255), std::clamp(b, 0, 255));
 }

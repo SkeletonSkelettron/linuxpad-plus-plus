@@ -26,6 +26,7 @@
 
 #pragma once
 
+#include <cerrno>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -539,7 +540,13 @@ BOOL SystemParametersInfoW(UINT action, UINT param, PVOID pvParam, UINT winIni);
 HMONITOR MonitorFromWindow(HWND hWnd, DWORD flags);
 HMONITOR MonitorFromRect(LPCRECT rect, DWORD flags);
 HMONITOR MonitorFromPoint(POINT pt, DWORD flags);
-BOOL GetMonitorInfoW(HMONITOR hMonitor, LPMONITORINFO info);
+BOOL GetMonitorInfoW(HMONITOR hMonitor, LPMONITORINFO info); // MONITORINFOEXW too (cbSize): szDevice is the screen name
+// WM_CLIPBOARDUPDATE to the listeners when the clipboard changes (QClipboard::dataChanged)
+BOOL AddClipboardFormatListener(HWND hWnd);
+BOOL RemoveClipboardFormatListener(HWND hWnd);
+DWORD GetClipboardSequenceNumber(); // changes with the clipboard
+HWND GetClipboardOwner(); // the window of the plugin that set the clipboard (EmptyClipboard after OpenClipboard), else NULL
+BOOL GetVolumePathNameW(LPCWSTR file, LPWSTR volumePath, DWORD size); // the mount point of the file, with a trailing slash
 typedef BOOL (CALLBACK* MONITORENUMPROC)(HMONITOR hMonitor, HDC hdc, LPRECT rect, LPARAM data);
 BOOL EnumDisplayMonitors(HDC hdc, LPCRECT clip, MONITORENUMPROC proc, LPARAM data);
 #define GetMonitorInfo GetMonitorInfoW
@@ -669,6 +676,7 @@ int IntersectClipRect(HDC hdc, int left, int top, int right, int bottom);
 int ExcludeClipRect(HDC hdc, int left, int top, int right, int bottom);
 int GetClipBox(HDC hdc, LPRECT rc);
 int SetWindowRgn(HWND hWnd, HRGN rgn, BOOL redraw);
+int GetWindowRgnBox(HWND hWnd, LPRECT rect); // the box of the region of SetWindowRgn, else ERROR
 COLORREF SetTextColor(HDC hdc, COLORREF color);
 COLORREF GetTextColor(HDC hdc);
 COLORREF SetBkColor(HDC hdc, COLORREF color);
@@ -911,6 +919,9 @@ int GetNumberFormatEx(LPCWSTR locale, DWORD flags, LPCWSTR value, const NUMBERFM
 #define GetNumberFormat GetNumberFormatW
 #define GetLocaleInfo GetLocaleInfoW
 #define LOCALE_SDECIMAL 0x0000000E
+#ifndef LOCALE_SLIST
+#define LOCALE_SLIST 0x0000000C
+#endif
 #define LOCALE_STHOUSAND 0x0000000F
 #define LOCALE_SISO639LANGNAME 0x00000059
 #define LOCALE_SISO3166CTRYNAME 0x0000005A
@@ -980,6 +991,21 @@ BOOL RemoveDirectoryW(LPCWSTR path);
 #define CreateDirectory CreateDirectoryW
 #define RemoveDirectory RemoveDirectoryW
 HANDLE FindFirstFileW(LPCWSTR pattern, LPWIN32_FIND_DATAW data);
+typedef enum _FINDEX_INFO_LEVELS { FindExInfoStandard, FindExInfoBasic, FindExInfoMaxInfoLevel } FINDEX_INFO_LEVELS;
+typedef enum _FINDEX_SEARCH_OPS { FindExSearchNameMatch, FindExSearchLimitToDirectories, FindExSearchLimitToDevices } FINDEX_SEARCH_OPS;
+#define FIND_FIRST_EX_CASE_SENSITIVE 0x00000001
+#define FIND_FIRST_EX_LARGE_FETCH 0x00000002
+#define FIND_FIRST_EX_ON_DISK_ENTRIES_ONLY 0x00000004
+// FindFirstFileW (the levels and the filters are hints on Windows too)
+HANDLE FindFirstFileExW(LPCWSTR pattern, FINDEX_INFO_LEVELS level, LPVOID data, FINDEX_SEARCH_OPS op, LPVOID filter, DWORD flags);
+#define FindFirstFileEx FindFirstFileExW
+#define MAX_LEADBYTES 12
+#define MAX_DEFAULTCHAR 2
+typedef struct _cpinfo { UINT MaxCharSize; BYTE DefaultChar[MAX_DEFAULTCHAR]; BYTE LeadByte[MAX_LEADBYTES]; } CPINFO, *LPCPINFO;
+BOOL GetCPInfo(UINT codePage, LPCPINFO info); // CP_ACP and CP_OEMCP are UTF-8 here
+// no volume devices: FALSE with ERROR_NOT_SUPPORTED (winioctl.h)
+BOOL DeviceIoControl(HANDLE device, DWORD code, LPVOID in, DWORD inSize, LPVOID out, DWORD outSize, LPDWORD returned, LPVOID overlapped);
+BOOL GetVolumeNameForVolumeMountPointW(LPCWSTR mountPoint, LPWSTR volumeName, DWORD size);
 BOOL FindNextFileW(HANDLE h, LPWIN32_FIND_DATAW data);
 BOOL FindClose(HANDLE h);
 #define FindFirstFile FindFirstFileW
@@ -1185,6 +1211,8 @@ BOOL FreeEnvironmentStringsW(LPWSTR env);
 #define GetEnvironmentStrings GetEnvironmentStringsW
 #define FreeEnvironmentStrings FreeEnvironmentStringsW
 BOOL GetUserNameW(LPWSTR buffer, LPDWORD size);
+BOOL GetUserNameA(LPSTR buffer, LPDWORD size); // UTF-8
+BOOL GetComputerNameA(LPSTR buffer, LPDWORD size); // UTF-8
 BOOL GetComputerNameW(LPWSTR buffer, LPDWORD size);
 #define GetUserName GetUserNameW
 #define GetComputerName GetComputerNameW
@@ -1379,6 +1407,11 @@ UINT SysStringLen(BSTR s);
 // The wide printf functions of Windows take %s for a wchar_t string and %S for a char
 // string, the ones of glibc the other way round: these versions follow Windows.
 int npp_vsnwprintf(wchar_t* buffer, size_t count, const wchar_t* format, va_list args);
+// the length of the formatted string, without the terminating 0 (Microsoft)
+int _vscwprintf(const wchar_t* format, va_list args);
+int _scwprintf(const wchar_t* format, ...);
+int _vscprintf(const char* format, va_list args);
+int _scprintf(const char* format, ...);
 int npp_snwprintf(wchar_t* buffer, size_t count, const wchar_t* format, ...);
 int npp_vfwprintf(FILE* f, const wchar_t* format, va_list args);
 int npp_vswscanf(const wchar_t* s, const wchar_t* format, va_list args);
@@ -1621,8 +1654,18 @@ NPP_CONVERT_S(_ui64tow_s, unsigned long long, wchar_t, npp_ui64tow)
 #define _S_IWRITE 0200
 int _wopen(const wchar_t* path, int flags, int mode = 0644);
 #define _wfopen npp_wfopen
-#define _wfopen_s(f, p, m) ((*(f) = npp_wfopen(p, m)) ? 0 : 2)
-#define fopen_s(f, p, m) ((*(f) = std::fopen(p, m)) ? 0 : 2)
+FILE* npp_wfopen(const wchar_t* path, const wchar_t* mode);
+// functions (not macros): plugins call ::fopen_s too
+inline errno_t _wfopen_s(FILE** f, const wchar_t* path, const wchar_t* mode)
+{
+	*f = npp_wfopen(path, mode);
+	return *f ? 0 : (errno ? errno : 2);
+}
+inline errno_t fopen_s(FILE** f, const char* path, const char* mode)
+{
+	*f = std::fopen(path, mode);
+	return *f ? 0 : (errno ? errno : 2);
+}
 #define _wremove npp_wremove
 #define _wrename npp_wrename
 #define _wmkdir npp_wmkdir

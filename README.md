@@ -48,7 +48,7 @@ Settings are stored in `~/.config/linuxpad++/`. The first start copies the setti
 
 ## Plugins
 
-LinuxPad++ comes with 53 ported Notepad++ plugins. They are installed with it (also in the Flatpak), but
+LinuxPad++ comes with 58 ported Notepad++ plugins. They are installed with it (also in the Flatpak), but
 LinuxPad++ loads only the plugins you choose, and none at the first start.
 
 ### Choose the plugins
@@ -96,11 +96,14 @@ You can also edit that line while LinuxPad++ is closed: the names are the folder
 | Comment Toggler | [`CommentToggler`](PowerEditor/linux/plugins/CommentToggler) | [ScienceDiscoverer/CommentToggler](https://github.com/ScienceDiscoverer/CommentToggler) | GPL v3 |
 | ComparePlus | [`ComparePlus`](PowerEditor/linux/plugins/ComparePlus) | [pnedev/comparePlus](https://github.com/pnedev/comparePlus) | GPL v3 |
 | Diff Checker | [`DiffChecker`](PowerEditor/linux/plugins/DiffChecker) | [pnedev/comparePlus](https://github.com/pnedev/comparePlus) | GPL v3 |
+| DoxyIt | [`DoxyIt`](PowerEditor/linux/plugins/DoxyIt) | [dail8859/DoxyIt](https://github.com/dail8859/DoxyIt) | GPL v2 or later |
 | DSpellCheck | [`DSpellCheck`](PowerEditor/linux/plugins/DSpellCheck) | [Predelnik/DSpellCheck](https://github.com/Predelnik/DSpellCheck) | GPL v2 |
 | EditorConfig | [`NppEditorConfig`](PowerEditor/linux/plugins/NppEditorConfig) | [editorconfig/editorconfig-notepad-plus-plus](https://github.com/editorconfig/editorconfig-notepad-plus-plus) | GPL v2 |
+| Elastic Tabstops | [`ElasticTabstops`](PowerEditor/linux/plugins/ElasticTabstops) | [mariusv-github/ElasticTabstops](https://github.com/mariusv-github/ElasticTabstops) | GPL v2 or later |
 | Emoji Description | [`EmojiDescription`](PowerEditor/linux/plugins/EmojiDescription) | [Ruberoid/npp_emoji_description](https://github.com/Ruberoid/npp_emoji_description) | GPL v2 |
 | Explorer | [`Explorer`](PowerEditor/linux/plugins/Explorer) | [oviradoi/npp-explorer-plugin](https://github.com/oviradoi/npp-explorer-plugin) | GPL v2 |
 | Folding Line Hider | [`FoldingLineHider`](PowerEditor/linux/plugins/FoldingLineHider) | [leonardchai/FoldingLineHider](https://github.com/leonardchai/FoldingLineHider) | GPL v2 or later |
+| GotoLineCol | [`GotoLineCol`](PowerEditor/linux/plugins/GotoLineCol) | [shriprem/Goto-Line-Col-NPP-Plugin](https://github.com/shriprem/Goto-Line-Col-NPP-Plugin) | GPL v3 |
 | HEX-Editor | [`HexEditor`](PowerEditor/linux/plugins/HexEditor) | [chcg/NPP_HexEditor](https://github.com/chcg/NPP_HexEditor) | GPL v2 |
 | HiddenLexers | [`HiddenLexers`](PowerEditor/linux/plugins/HiddenLexers) | [pryrt/NppPlugin-HiddenLexers](https://github.com/pryrt/NppPlugin-HiddenLexers) | GPL v3 |
 | HLASM Lexer - Column-Aware Syntax Highlighting | [`HLASMLexer`](PowerEditor/linux/plugins/HLASMLexer) | [Zaneham/hlasm-npp](https://github.com/Zaneham/hlasm-npp) | Apache License 2.0 |
@@ -113,6 +116,7 @@ You can also edit that line while LinuxPad++ is closed: the names are the folder
 | Language Selector | [`Language_Selector`](PowerEditor/linux/plugins/Language_Selector) | [hassaine-abdellah/npp-language-selector](https://github.com/hassaine-abdellah/npp-language-selector) | MIT |
 | LDAP Formatter | [`NppLdapFormatter`](PowerEditor/linux/plugins/NppLdapFormatter) | [ignaciojulio/npp-ldap-formatter](https://github.com/ignaciojulio/npp-ldap-formatter) | MIT |
 | Mime tools | [`mimeTools`](PowerEditor/linux/plugins/mimeTools) | [npp-plugins/mimetools](https://github.com/npp-plugins/mimetools) | GPL v3 |
+| MultiReplace | [`MultiReplace`](PowerEditor/linux/plugins/MultiReplace) | [daddel80/notepadpp-multireplace](https://github.com/daddel80/notepadpp-multireplace) | GPL v3 or later |
 | Notepad++ Plugin Demo | [`NppPluginDemo`](PowerEditor/linux/plugins/NppPluginDemo) | [npp-plugins/plugindemo](https://github.com/npp-plugins/plugindemo) | GPL v2 |
 | Notepad++ Syntax Plugin for Foresight Platform Fore | [`ForeLexer`](PowerEditor/linux/plugins/ForeLexer) | [rhyots/notepad-plus-plus-syntax-plugin-foresight-platform-fore](https://github.com/rhyots/notepad-plus-plus-syntax-plugin-foresight-platform-fore) | MIT |
 | Npp Converter | [`NppConverter`](PowerEditor/linux/plugins/NppConverter) | [npp-plugins/converter](https://github.com/npp-plugins/converter) | GPL v3 |
@@ -132,6 +136,7 @@ You can also edit that line while LinuxPad++ is closed: the names are the folder
 | Select N' Launch | [`selectNLaunch`](PowerEditor/linux/plugins/selectNLaunch) | [npp-plugins/selectnlaunch](https://github.com/npp-plugins/selectnlaunch) | GPL v2 or later |
 | Select to Clipboard | [`SelectToClipboard`](PowerEditor/linux/plugins/SelectToClipboard) | [KubaDee/SelectToClipboard](https://github.com/KubaDee/SelectToClipboard) | GPL v2 or later |
 | SelectQuotedText | [`SelectQuotedText`](PowerEditor/linux/plugins/SelectQuotedText) | [ffes/selectquotedtext](https://github.com/ffes/selectquotedtext) | GPL v2 or later |
+| Session Manager | [`SessionMgr`](PowerEditor/linux/plugins/SessionMgr) | [chcg/npp-session-manager](https://github.com/chcg/npp-session-manager) | GPL v3 or later |
 | Simplify Json | [`SimplifyJson`](PowerEditor/linux/plugins/SimplifyJson) | [analystvipul/SimplifyJson](https://github.com/analystvipul/SimplifyJson) | GPL v2 |
 | SQL Column Highlighter | [`SqlColumnHighlighter`](PowerEditor/linux/plugins/SqlColumnHighlighter) | [zhgao/npp-sql-column-highlighter](https://github.com/zhgao/npp-sql-column-highlighter) | MIT |
 | SurroundSelection | [`SurroundSelection`](PowerEditor/linux/plugins/SurroundSelection) | [dail8859/SurroundSelection](https://github.com/dail8859/SurroundSelection) | GPL v2 or later |

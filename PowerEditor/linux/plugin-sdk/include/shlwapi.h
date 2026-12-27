@@ -24,6 +24,9 @@
 
 #ifndef RC_INVOKED
 BOOL PathFileExistsW(LPCWSTR path);
+// hue, luminance and saturation from 0 to 240, like Windows
+void ColorRGBToHLS(COLORREF rgb, WORD* hue, WORD* luminance, WORD* saturation);
+COLORREF ColorHLSToRGB(WORD hue, WORD luminance, WORD saturation);
 BOOL PathFileExistsA(LPCSTR path);
 BOOL PathIsDirectoryW(LPCWSTR path);
 BOOL PathIsDirectoryEmptyW(LPCWSTR path);
@@ -42,6 +45,7 @@ LPWSTR PathFindNextComponentW(LPCWSTR path);
 LPWSTR PathGetArgsW(LPCWSTR path);
 BOOL PathRemoveFileSpecW(LPWSTR path);
 BOOL PathRemoveFileSpecA(LPSTR path);
+LPSTR PathCombineA(LPSTR dst, LPCSTR dir, LPCSTR file); // UTF-8
 void PathRemoveExtensionW(LPWSTR path);
 BOOL PathRenameExtensionW(LPWSTR path, LPCWSTR ext);
 BOOL PathAddExtensionW(LPWSTR path, LPCWSTR ext);

@@ -912,6 +912,17 @@ int GetClipBox(HDC hdc, LPRECT rc)
 	return 2;
 }
 
+int GetWindowRgnBox(HWND hWnd, LPRECT rect)
+{
+	QWidget* w = widgetOf(hWnd);
+	if (!w || w->mask().isEmpty())
+		return ERROR; // no region: the whole window
+	const QRect b = w->mask().boundingRect();
+	if (rect)
+		*rect = RECT{b.left(), b.top(), b.left() + b.width(), b.top() + b.height()};
+	return w->mask().rectCount() == 1 ? SIMPLEREGION : COMPLEXREGION;
+}
+
 int SetWindowRgn(HWND hWnd, HRGN rgn, BOOL)
 {
 	QWidget* w = widgetOf(hWnd);
