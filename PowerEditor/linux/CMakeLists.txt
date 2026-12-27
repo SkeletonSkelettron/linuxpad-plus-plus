@@ -38,7 +38,7 @@ string(REGEX MATCH "^[0-9]+(\\.[0-9]+)?(\\.[0-9]+)?" _npp_cmake_version "${NPP_V
 
 # Version of LinuxPad++ (its own releases); NPP_VERSION stays the Notepad++ version it is based on, the one the
 # plugins get (NPPM_GETNPPVERSION)
-set(LINUXPAD_VERSION "0.0.1")
+set(LINUXPAD_VERSION "0.0.2")
 
 project(LinuxPadPlusPlus VERSION ${LINUXPAD_VERSION} LANGUAGES C CXX)
 
