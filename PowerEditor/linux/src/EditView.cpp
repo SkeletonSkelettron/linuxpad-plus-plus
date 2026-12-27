@@ -255,10 +255,18 @@ void EditView::applyKeyBindings()
 	const bool line = Npp::prefs().lineCopyCutWithoutSelection;
 	const int copy = line ? SCI_COPYALLOWLINE : SCI_COPY;
 	const int cut = line ? SCI_CUTALLOWLINE : SCI_CUT;
-	ex(SCI_ASSIGNCMDKEY, keyDef('C', SCMOD_CTRL), copy);
-	ex(SCI_ASSIGNCMDKEY, keyDef(SCK_INSERT, SCMOD_CTRL), copy);
-	ex(SCI_ASSIGNCMDKEY, keyDef('X', SCMOD_CTRL), cut);
-	ex(SCI_ASSIGNCMDKEY, keyDef(SCK_DELETE, SCMOD_SHIFT), cut);
+	// Not in the Scintilla list of Parameters.cpp: menu accelerators on Windows. A key changed
+	// in the Shortcut Mapper replaces the default ones (MainWindow::applyShortcuts()).
+	auto assign = [this](int menuCmd, int key1, int key2, int sciCmd)
+	{
+		if (_isMain && Npp::shortcutChanged(menuCmd))
+			return;
+		ex(SCI_ASSIGNCMDKEY, key1, sciCmd);
+		ex(SCI_ASSIGNCMDKEY, key2, sciCmd);
+	};
+	assign(IDM_EDIT_COPY, keyDef('C', SCMOD_CTRL), keyDef(SCK_INSERT, SCMOD_CTRL), copy);
+	assign(IDM_EDIT_CUT, keyDef('X', SCMOD_CTRL), keyDef(SCK_DELETE, SCMOD_SHIFT), cut);
+	assign(IDM_EDIT_PASTE, keyDef('V', SCMOD_CTRL), keyDef(SCK_INSERT, SCMOD_SHIFT), SCI_PASTE);
 }
 
 void EditView::applyNonPrintingChars()

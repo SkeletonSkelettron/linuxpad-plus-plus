@@ -347,6 +347,11 @@ namespace Npp
 		return dir;
 	}
 
+	bool shortcutChanged(int menuCmd)
+	{
+		return settingsFile().contains(QStringLiteral("Shortcuts/%1").arg(menuCmd));
+	}
+
 	QString backupDir()
 	{
 		// the session and its backups store absolute paths: never on the cloud folder

@@ -154,6 +154,7 @@ public:
 	bool isLargeFileSize(qint64 size) const;
 
 	void applyShortcuts();
+	QString defaultShortcutText(int id) const; // the key of a command that the Shortcut Mapper has not changed
 	void applyScintillaKeys(); // ScintillaAccelerator::updateKeys()
 	void setMultiInstance(bool on) { _multiInst = on; }
 	QStringList recentFiles() const { return _recent; }
@@ -181,6 +182,7 @@ private:
 	// construction
 	void buildMenus();
 	void buildToolbar();
+	QString withEditorKey(int id, const QString& text) const;
 	void buildStatusBar();
 	void buildTabBar(int view);
 	void registerCommands();

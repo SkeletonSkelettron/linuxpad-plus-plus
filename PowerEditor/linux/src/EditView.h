@@ -96,7 +96,7 @@ public:
 	QString urlAt(sptr_t pos) const;
 	void applyNonPrintingChars(); // ScintillaEditView::showNpc() / showCcUniEol()
 	void selectBetweenDelimiters(sptr_t position); // Ctrl + double click (Preferences > Delimiter)
-	void applyKeyBindings(); // the copy / cut keys of "Copy/Cut Line without selection"
+	void applyKeyBindings(); // the default keys of Cut, Copy ("Copy/Cut Line without selection") and Paste
 
 	// View > Hide Lines: MARK_HIDELINESBEGIN / END markers belong to the document, the hidden lines to each view
 	void hideLines();

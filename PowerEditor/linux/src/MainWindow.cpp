@@ -148,7 +148,7 @@ namespace
 		return s;
 	}
 
-	// Shortcuts handled by Scintilla or by the focused widget itself: shown in the
+	// Default keys handled by Scintilla or by the focused widget itself: shown in the
 	// menu but not registered, so that they keep working in line edits and docks.
 	bool isDisplayOnlyShortcut(int id)
 	{
@@ -621,18 +621,7 @@ void MainWindow::retranslateMenus()
 			text = l10n.command(id, text);
 		if (id == IDM_ABOUT)
 			text.replace(QStringLiteral("Notepad++"), Npp::appName()); // "About Notepad++" in every language
-		if (isDisplayOnlyShortcut(id))
-		{
-			for (const ShortcutTableEntry& s : kShortcutTable)
-			{
-				if (s.id == id)
-				{
-					text += QLatin1Char('\t') + QKeySequence(QKeyCombination(s.mods, s.key)).toString(QKeySequence::NativeText);
-					break;
-				}
-			}
-		}
-		it.value()->setText(text);
+		it.value()->setText(isDisplayOnlyShortcut(id) ? withEditorKey(id, text) : text);
 	}
 	if (QAction* a = _actions.value(IDM_FILE_OPEN_POWERSHELL))
 		a->setVisible(!QStandardPaths::findExecutable(QStringLiteral("pwsh")).isEmpty());
@@ -661,6 +650,44 @@ QString MainWindow::commandCategory(int id) const
 		? Npp::stripAmpersand(_fileMenu->title()) : QStringLiteral("Tab");
 }
 
+QString MainWindow::defaultShortcutText(int id) const
+{
+	QKeySequence seq;
+	for (const ShortcutTableEntry& s : kShortcutTable)
+	{
+		if (s.id != id)
+			continue;
+		seq = QKeySequence(QKeyCombination(s.mods, s.key));
+		if (!isDisplayOnlyShortcut(id))
+			break; // QAction::shortcut()
+		// Cut, Copy and Paste: the last one is in the menu, like Accelerator::updateFullMenu()
+	}
+	if (seq.isEmpty() && isDisplayOnlyShortcut(id))
+	{
+		// Undo, Redo, Delete and Select All are only in the list of the Scintilla commands
+		for (const ScintillaKeyCmd& c : Macros::scintillaKeys())
+		{
+			if (c.menuCmd != id || c.keys.empty())
+				continue;
+			ShortcutSpec spec;
+			spec.ctrl = c.keys[0].ctrl;
+			spec.alt = c.keys[0].alt;
+			spec.shift = c.keys[0].shift;
+			spec.key = c.keys[0].vk;
+			seq = spec.keySequence();
+		}
+	}
+	return seq.toString(QKeySequence::NativeText);
+}
+
+// menu text of a display only shortcut; a key of the Shortcut Mapper is shown by the QAction
+QString MainWindow::withEditorKey(int id, const QString& text) const
+{
+	const QString label = text.section(QLatin1Char('\t'), 0, 0);
+	const QString key = Npp::shortcutChanged(id) ? QString() : defaultShortcutText(id);
+	return key.isEmpty() ? label : label + QLatin1Char('\t') + key;
+}
+
 void MainWindow::applyShortcuts()
 {
 	QHash<int, QList<QKeySequence>> keys;
@@ -686,9 +713,16 @@ void MainWindow::applyShortcuts()
 
 	for (auto it = _actions.constBegin(); it != _actions.constEnd(); ++it)
 	{
-		if (isDisplayOnlyShortcut(it.key()))
-			continue;
 		it.value()->setShortcuts(keys.value(it.key()));
+		if (isDisplayOnlyShortcut(it.key()))
+		{
+			// only a key of the Shortcut Mapper is registered, for the editors: the other widgets keep their own keys
+			it.value()->setShortcutContext(Qt::WidgetShortcut);
+			for (const DocView& v : _views)
+				v.edit->addAction(it.value());
+			it.value()->setText(withEditorKey(it.key(), it.value()->text()));
+			continue;
+		}
 		it.value()->setShortcutContext(Qt::WindowShortcut);
 		addAction(it.value()); // keep shortcuts active when the menu bar is hidden
 	}

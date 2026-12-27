@@ -56,6 +56,8 @@ Not implemented (greyed out in the menus):
   Run commands are modified or deleted from Macro > Modify Shortcut/Delete Macro...
   and Run > Modify Shortcut/Delete Command.... The Scintilla commands that have a
   menu item are set in the Main menu tab (Windows lists them in both).
+  A key set there for Undo, Redo, Cut, Copy, Paste, Delete or Select All replaces the
+  default keys in the editors; text fields keep their standard keys.
 - **Translations:** the menus are translated (`nativeLang` files); the dialogs are English only.
 - **Settings files:** `session.xml`, `langs.xml`, `stylers.xml` and themes use the
   Windows format. Other settings live in `~/.config/linuxpad++/config.ini`

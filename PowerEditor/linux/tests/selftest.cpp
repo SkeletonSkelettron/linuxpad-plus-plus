@@ -38,6 +38,7 @@
 #include <QFile>
 #include <QImage>
 #include <QKeyEvent>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -61,6 +62,12 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTreeWidget>
+
+QT_BEGIN_NAMESPACE
+// used by QTest::keyClick(): runs the QAction of a key press, if any
+Q_GUI_EXPORT bool qt_sendShortcutOverrideEvent(QObject* o, ulong timestamp, int k, Qt::KeyboardModifiers mods, const QString& text = QString(),
+                                               bool autorep = false, ushort count = 1);
+QT_END_NAMESPACE
 
 #include "Dialogs.h"
 #include "DocumentMap.h"
@@ -1827,6 +1834,128 @@ int main(int argc, char** argv)
 		e->ex(SCI_GOTOLINE, 1);
 		press(Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
 		check(docText(e) == QStringLiteral("one\nthree\n"), "scintilla commands: default key of a command", docText(e));
+
+		// Cut, Copy and Paste are not in the Notepad++ list (menu accelerators on Windows)
+		QApplication::clipboard()->setText(QStringLiteral("clip"));
+		e->ex(SCI_CLEARALL);
+		press(Qt::Key_V, Qt::ControlModifier);
+		check(docText(e) == QStringLiteral("clip"), "scintilla commands: Ctrl+V pastes", docText(e));
+		e->ex(SCI_CLEARALL);
+		press(Qt::Key_Insert, Qt::ShiftModifier);
+		check(docText(e) == QStringLiteral("clip"), "scintilla commands: Shift+Insert pastes", docText(e));
+
+		// Shortcut Mapper > Main menu: the commands whose default keys Scintilla handles
+		auto keyPress = [&](QWidget* target, Qt::Key key, Qt::KeyboardModifiers mods)
+		{
+			w->activateWindow(); // a closed dialog leaves no active window offscreen
+			target->setFocus();
+			if (!waitFor([&] { return QApplication::focusWidget() == target; }, 2000))
+				check(false, "shortcut mapper: the widget of the key press has the focus");
+			if (qt_sendShortcutOverrideEvent(target, 0, key, mods))
+				return;
+			QKeyEvent ev(QEvent::KeyPress, key, mods);
+			QApplication::sendEvent(target, &ev);
+		};
+		auto pastes = [&](Qt::Key key, Qt::KeyboardModifiers mods)
+		{
+			e->ex(SCI_CLEARALL);
+			keyPress(e, key, mods);
+			return docText(e) == QStringLiteral("clip");
+		};
+		// the Shortcut Mapper dialog: sets the key of a menu command (an empty one: Reset to default), returns the key shown for it
+		auto mapKey = [&](const QString& command, const QKeySequence& seq)
+		{
+			QString shown;
+			QTimer::singleShot(300, [&]
+			{
+				auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+				if (!d)
+					return;
+				auto button = [d](const QString& text) -> QPushButton*
+				{
+					for (QPushButton* b : d->findChildren<QPushButton*>())
+					{
+						if (b->text().remove(QLatin1Char('&')) == text)
+							return b;
+					}
+					return nullptr;
+				};
+				QTableWidget* table = nullptr;
+				for (QTableWidget* t : d->findChildren<QTableWidget*>())
+				{
+					if (t->objectName() != QStringLiteral("scintillaKeysTable"))
+						table = t;
+				}
+				auto row = [&]
+				{
+					for (int r = 0; r < table->rowCount(); ++r)
+					{
+						if (table->item(r, 0)->text() == command)
+							return r;
+					}
+					return -1;
+				};
+				table->setCurrentCell(row(), 0);
+				if (!seq.isEmpty())
+				{
+					QTimer::singleShot(100, [&]
+					{
+						auto* edit = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+						if (auto* k = edit ? edit->findChild<QKeySequenceEdit*>() : nullptr)
+							k->setKeySequence(seq);
+						if (edit)
+							edit->accept();
+					});
+				}
+				button(seq.isEmpty() ? QStringLiteral("Reset to default") : QStringLiteral("Modify"))->click();
+				shown = table->item(row(), 1)->text();
+				d->accept();
+			});
+			NppDialogs::shortcutMapper(w);
+			return shown;
+		};
+		auto menuKey = [&](int id)
+		{
+			const QAction* a = w->action(id);
+			return a->shortcut().isEmpty() ? a->text().section(QLatin1Char('\t'), 1) : a->shortcut().toString();
+		};
+		check(menuKey(IDM_EDIT_PASTE) == QStringLiteral("Ctrl+V") && menuKey(IDM_EDIT_COPY) == QStringLiteral("Ctrl+C") &&
+		      menuKey(IDM_EDIT_UNDO) == QStringLiteral("Ctrl+Z"), "shortcut mapper: default keys in the Edit menu",
+		      menuKey(IDM_EDIT_PASTE) + QLatin1Char(' ') + menuKey(IDM_EDIT_COPY) + QLatin1Char(' ') + menuKey(IDM_EDIT_UNDO));
+
+		const Qt::KeyboardModifiers ctrlAlt = Qt::ControlModifier | Qt::AltModifier;
+		QString shown = mapKey(QStringLiteral("Paste"), QKeySequence(ctrlAlt | Qt::Key_Y));
+		check(shown == QStringLiteral("Ctrl+Alt+Y") && menuKey(IDM_EDIT_PASTE) == shown, "shortcut mapper: changed key of Paste is shown",
+		      shown + QLatin1Char(' ') + menuKey(IDM_EDIT_PASTE));
+		check(pastes(Qt::Key_Y, ctrlAlt), "shortcut mapper: the new key pastes", docText(e));
+		e->applyPrefs();
+		check(!pastes(Qt::Key_V, Qt::ControlModifier) && !pastes(Qt::Key_Insert, Qt::ShiftModifier), "shortcut mapper: the old keys of Paste are gone", docText(e));
+		{
+			// a key press in another widget is not for the editor
+			QLineEdit other(w->centralWidget());
+			other.show();
+			e->ex(SCI_CLEARALL);
+			keyPress(&other, Qt::Key_Y, ctrlAlt);
+			check(docText(e).isEmpty(), "shortcut mapper: the new key works only in the editor", docText(e));
+			keyPress(&other, Qt::Key_V, Qt::ControlModifier);
+			check(other.text() == QStringLiteral("clip"), "shortcut mapper: Ctrl+V still pastes into a text field", other.text());
+		}
+		shown = mapKey(QStringLiteral("Paste"), QKeySequence());
+		check(shown == QStringLiteral("Ctrl+V") && menuKey(IDM_EDIT_PASTE) == shown && pastes(Qt::Key_V, Qt::ControlModifier) &&
+		      pastes(Qt::Key_Insert, Qt::ShiftModifier) && !pastes(Qt::Key_Y, ctrlAlt), "shortcut mapper: Reset to default of Paste", shown);
+
+		mapKey(QStringLiteral("Undo"), QKeySequence(ctrlAlt | Qt::Key_Y));
+		e->ex(SCI_SETTEXT, 0, reinterpret_cast<sptr_t>("a"));
+		e->ex(SCI_EMPTYUNDOBUFFER);
+		e->exs(SCI_APPENDTEXT, 1, "b");
+		keyPress(e, Qt::Key_Z, Qt::ControlModifier);
+		const bool oldUndoGone = docText(e) == QStringLiteral("ab");
+		keyPress(e, Qt::Key_Y, ctrlAlt);
+		check(oldUndoGone && docText(e) == QStringLiteral("a"), "shortcut mapper: the new key of Undo replaces the old one", docText(e));
+		mapKey(QStringLiteral("Undo"), QKeySequence());
+		e->exs(SCI_APPENDTEXT, 1, "b");
+		keyPress(e, Qt::Key_Z, Qt::ControlModifier);
+		check(docText(e) == QStringLiteral("a"), "shortcut mapper: Reset to default of Undo", docText(e));
 
 		del->keys = {ScintillaKeyCombo{true, true, false, 'K'}};
 		check(Macros::saveScintillaKeys(nullptr) &&

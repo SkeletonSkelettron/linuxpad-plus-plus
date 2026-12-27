@@ -748,8 +748,9 @@ void shortcutMapper(MainWindow* mw)
 		if (pending.contains(id))
 		{
 			const QString v = pending.value(id);
-			if (v != QStringLiteral("<reset>"))
-				return QKeySequence(v, QKeySequence::PortableText).toString(QKeySequence::NativeText);
+			if (v == QStringLiteral("<reset>"))
+				return mw->defaultShortcutText(id);
+			return QKeySequence(v, QKeySequence::PortableText).toString(QKeySequence::NativeText);
 		}
 		QAction* a = mw->action(id);
 		if (!a)

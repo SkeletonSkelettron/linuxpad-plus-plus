@@ -418,6 +418,7 @@ namespace Npp
 	QString backupDir(); // ~/.config/linuxpad++/backup
 	QString localConfigDir(); // ~/.config/linuxpad++, even when the settings are on a cloud folder
 	QString cloudChoiceFile(); // ~/.config/linuxpad++/cloud/choice, like Notepad++
+	bool shortcutChanged(int menuCmd); // the Shortcut Mapper changed (or cleared) the key of a menu command
 	void beep(); // QApplication::beep() unless "Mute all sounds"
 	QString windowsDateTimeFormat(const QString& fmt); // Windows date/time picture ("tt": AM/PM) to Qt
 	QString version();   // the Notepad++ version LinuxPad++ is based on, e.g. "8.9.9" (NPPM_GETNPPVERSION)
